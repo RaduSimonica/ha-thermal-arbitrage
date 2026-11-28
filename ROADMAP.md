@@ -15,4 +15,4 @@ Each step is a snapshot release tested on a real installation before the next.
 
 ## Smaller improvements
 
-Done in 0.2.0-snapshot.1: a clearer price setup, the sensors in the first setup, saying what is missing (attribute and repair issue), and a measured COP that the curve is fitted to (a first part of step 6).
+Done in 0.2.0: a clearer price setup, the sensors in the first setup, saying what is missing (attribute and repair issue), and a measured COP that the curve is fitted to (a first part of step 6).
