@@ -55,3 +55,71 @@ def test_a_hold_ends():
 def test_a_forced_mode_needs_no_plan():
     decision = d(mode=GAS_BOILER, planned=None, current=HEAT_PUMP)
     assert decision.state == STATE_FORCED and decision.target == GAS_BOILER
+
+
+# -- grid loss ------------------------------------------------------------------
+
+from custom_components.heat_source_planner.control import STATE_GRID_LOST, GridWatch  # noqa: E402
+
+LOST, BACK = timedelta(minutes=5), timedelta(minutes=30)
+
+
+def at(minutes: float) -> datetime:
+    return NOW + timedelta(minutes=minutes)
+
+
+def test_short_drops_do_not_count():
+    g = GridWatch()
+    assert not g.update(False, at(0), LOST, BACK)
+    assert g.next_deadline(LOST, BACK) == at(5)
+    assert not g.update(True, at(1), LOST, BACK)  # back after a minute
+    assert g.lost_since is None and g.next_deadline(LOST, BACK) is None
+    assert not g.update(False, at(2), LOST, BACK)
+    assert not g.update(False, at(6.9), LOST, BACK)  # the count restarted at 2
+    assert g.update(False, at(7), LOST, BACK)
+
+
+def test_back_only_after_a_stable_grid_and_a_drop_restarts_the_wait():
+    g = GridWatch()
+    g.update(False, at(0), LOST, BACK)
+    assert g.update(False, at(5), LOST, BACK)
+    assert g.update(True, at(60), LOST, BACK)  # back, but not for long enough
+    assert g.next_deadline(LOST, BACK) == at(90)
+    assert g.update(False, at(80), LOST, BACK)  # a drop: still gas
+    assert g.update(True, at(85), LOST, BACK)
+    assert g.update(True, at(114), LOST, BACK)  # 29 minutes since 85
+    assert not g.update(True, at(115), LOST, BACK)
+    assert g.lost_since is None and g.back_since is None
+
+
+def test_an_unknown_grid_changes_nothing():
+    g = GridWatch()
+    g.update(False, at(0), LOST, BACK)
+    assert g.update(None, at(10), LOST, BACK) is False  # still counting from 0, not acted on yet
+    assert g.update(False, at(10), LOST, BACK)
+    assert g.update(None, at(100), LOST, BACK)
+
+
+def test_a_lost_grid_means_gas():
+    decision = d(planned=HEAT_PUMP, current=HEAT_PUMP, grid_lost=True)
+    assert decision.state == STATE_GRID_LOST and decision.target == GAS_BOILER
+    assert d(current=GAS_BOILER, grid_lost=True).target is None
+
+
+def test_with_overrides_the_grid_beats_a_hold_and_a_forced_heat_pump():
+    hold = NOW + timedelta(hours=1)
+    assert d(current=HEAT_PUMP, grid_lost=True, hold_until=hold).target == GAS_BOILER
+    assert d(current=HEAT_PUMP, grid_lost=True, mode=HEAT_PUMP).target == GAS_BOILER
+
+
+def test_without_overrides_a_hold_and_a_forced_heat_pump_win():
+    hold = NOW + timedelta(hours=1)
+    assert d(current=HEAT_PUMP, grid_lost=True, hold_until=hold, grid_overrides=False).state == STATE_HOLD
+    forced = d(current=HEAT_PUMP, grid_lost=True, mode=HEAT_PUMP, grid_overrides=False)
+    assert forced.state == STATE_FORCED and forced.target is None
+    assert d(current=HEAT_PUMP, grid_lost=True, grid_overrides=False).target == GAS_BOILER  # the plan is overridden
+
+
+def test_the_controllers_own_failover_still_wins():
+    assert d(current=HEAT_PUMP, grid_lost=True, failover=True).state == STATE_FAILOVER
+    assert d(enabled=False, current=HEAT_PUMP, grid_lost=True).state == STATE_OFF

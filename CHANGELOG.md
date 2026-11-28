@@ -2,6 +2,13 @@
 
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.4.0-snapshot.1] - 2026-11-28
+
+### Added
+- **Grid-loss failover** (while *Control* is on): with a *Grid connection* sensor set (and the state that means connected, default `grid`), the integration switches to gas when the grid has been gone for 5 minutes, whatever the plan or the battery. Gas stays until the grid has been stable for 30 minutes (a drop restarts the wait); then the plan decides again. Both delays on the *Behaviour* page; it wakes up at those moments, not at the next quarter hour.
+- *Behaviour → A lost grid beats a manual change and a forced heat pump* (on by default).
+- Control state `grid_lost`, with `grid_lost_since` and `grid_back_since`; grid events in the action log and the diagnostics.
+
 ## [0.3.0] - 2026-11-28
 
 The integration can now set the heat source itself, but only after you turn on its *Control* switch (off by default).

@@ -47,6 +47,11 @@ async def async_get_config_entry_diagnostics(hass: HomeAssistant, entry: HeatSou
             "mode": coordinator.mode,
             "state": coordinator.decision.state,
             "hold_until": coordinator.hold_until.isoformat() if coordinator.hold_until else None,
+            "grid": {
+                "lost": coordinator.grid.active,
+                "lost_since": coordinator.grid.lost_since.isoformat() if coordinator.grid.lost_since else None,
+                "back_since": coordinator.grid.back_since.isoformat() if coordinator.grid.back_since else None,
+            },
             "actions": list(coordinator.actions),
         },
         "plan": {
