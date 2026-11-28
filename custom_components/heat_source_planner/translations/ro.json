@@ -5,20 +5,20 @@
         "title": "Prețuri energie electrică",
         "description": "De unde vin prețurile energiei electrice?",
         "menu_options": {
-          "source_series": "Un senzor cu o serie de prețuri (piața spot, de ex. OPCOM PZU Upcoming prices)",
-          "source_sensors": "Doi senzori cu prețul curent de cumpărare și de vânzare (de ex. un tarif fix)"
+          "source_series": "Serie de prețuri: un senzor cu prețurile pentru orele următoare (tarif dinamic, de ex. OPCOM PZU Upcoming prices)",
+          "source_sensors": "Senzori de preț: un senzor cu prețul de cumpărare și unul cu cel de vânzare (tarif fix)"
         }
       },
       "source_series": {
         "title": "Serie de prețuri",
-        "description": "Un senzor cu atributul `prices`: rânduri cu început, sfârșit, preț de cumpărare și de vânzare pe kWh. Dă prețurile pentru restul zilei și pentru mâine, ca planul să poată privi înainte.",
+        "description": "Un senzor cu atributul `prices`: rânduri cu început, sfârșit, preț de cumpărare și de vânzare pe kWh. Dă prețurile pentru restul zilei și pentru mâine, ca planul să poată privi înainte.\n\nPentru un tarif fix, cu un singur preț care nu se schimbă, întoarce-te și alege **Senzori de preț**.",
         "data": {
           "price_entity": "Senzorul cu seria de prețuri"
         }
       },
       "source_sensors": {
         "title": "Senzori de preț",
-        "description": "Senzori cu prețul pe care îl plătești și cel pe care îl primești acum pe kWh, cu taxe și TVA. Planul presupune că rămân la fel.",
+        "description": "Senzori cu prețul pe care îl plătești și cel pe care îl primești acum pe kWh, cu taxe și TVA. Planul presupune că rămân la fel.\n\nNu ai astfel de senzori? Creează întâi doi: *Setări → Dispozitive și servicii → Ajutoare → Creează ajutor → Număr*, unul cu prețul de cumpărare și unul cu cel de vânzare pe kWh (cu TVA), apoi revino.",
         "data": {
           "buy_price_entity": "Preț de cumpărare (ce plătești)",
           "sell_price_entity": "Preț de vânzare (ce primești)"
@@ -29,29 +29,73 @@
       },
       "heat": {
         "title": "Gaz și pompă de căldură",
-        "description": "Costul unui kWh de căldură este **preț gaz / randament** pentru centrală și **preț energie electrică / COP** pentru pompa de căldură.\n\nPrețul gazului și randamentul trebuie să fie pe aceeași bază. Facturile din România folosesc puterea calorifică superioară (PCS), iar pe această bază o centrală în condensare ajunge la circa 90-97 % (randamentele peste 100 % sunt pe baza inferioară). Apa caldă la circa 70 °C aproape nu condensează, deci are propriul randament, mai mic.",
+        "description": "Cât costă un kWh de căldură: la centrală **prețul gazului / randament**, la pompa de căldură **prețul energiei electrice / eficiența ei (COP)**.\n\nPrețul gazului și randamentul trebuie să fie pe aceeași bază. Facturile din România folosesc puterea calorifică superioară (PCS); pe această bază o centrală în condensare ajunge la circa 90-97 % (valorile peste 100 % sunt pe baza inferioară). Apa caldă la circa 70 °C aproape nu condensează, deci are propriul randament, mai mic.",
         "data": {
           "gas_price": "Prețul gazului pe kWh",
           "gas_price_entity": "Senzor cu prețul gazului (opțional)",
           "boiler_efficiency_heating_pct": "Randamentul centralei, încălzire",
           "boiler_efficiency_dhw_pct": "Randamentul centralei, apă caldă",
-          "cop_curve_heating": "COP pompă de căldură, încălzire",
-          "cop_curve_dhw": "COP pompă de căldură, apă caldă",
-          "heat_pump_power_kw": "Puterea electrică a pompei de căldură în funcționare"
+          "heat_pump": "Avansat: pompa de căldură"
         },
         "data_description": {
           "gas_price": "Din factură, cu TVA, pe baza PCS.",
-          "gas_price_entity": "Dacă e setat, înlocuiește numărul de mai sus (de ex. un input_number actualizat la fiecare factură).",
-          "cop_curve_heating": "Perechi temperatură exterioară și COP, de ex. `-10: 2.2, 0: 3.2, 10: 4.4`. Între puncte e o linie dreaptă; în afara lor, cel mai apropiat punct.",
-          "cop_curve_dhw": "La fel pentru apa caldă, care cere apă mai fierbinte și are un COP mai mic.",
-          "heat_pump_power_kw": "Folosită pentru a ști cât din pompa de căldură acoperă surplusul când nu funcționează."
+          "gas_price_entity": "Dacă e setat, înlocuiește numărul de mai sus (de ex. un input_number actualizat la fiecare factură)."
+        },
+        "sections": {
+          "heat_pump": {
+            "name": "Avansat: pompa de căldură",
+            "description": "Lasă-le cum sunt dacă nu cunoști datele pompei tale de căldură.",
+            "data": {
+              "cop_curve_heating": "Eficiența după temperatura exterioară, încălzire",
+              "cop_curve_dhw": "Eficiența după temperatura exterioară, apă caldă",
+              "heat_pump_power_kw": "Consumul electric în funcționare"
+            },
+            "data_description": {
+              "cop_curve_heating": "Câți kWh de căldură face pompa din 1 kWh de energie electrică (COP-ul ei) la fiecare temperatură exterioară: `0: 3.2` înseamnă 3,2 la 0 °C. Scade când e frig. Valorile implicite se potrivesc unei pompe obișnuite cu încălzire în pardoseală. Cu un senzor de *COP măsurat*, aceasta arată doar cât de mult crește sau scade cu temperatura, deci valorile implicite sunt de obicei bune.",
+              "cop_curve_dhw": "La fel pentru prepararea apei calde, unde e mai mică pentru că apa trebuie să fie mai fierbinte.",
+              "heat_pump_power_kw": "Cam cât consumă pompa când încălzește, în kW. Folosit doar pentru a aprecia dacă surplusul solar o poate acoperi cât timp e oprită; când funcționează, senzorul *puterea pompei de căldură* dă valoarea reală."
+            }
+          }
+        }
+      },
+      "sensors": {
+        "title": "Senzori",
+        "description": "Toți sunt opționali și îi poți schimba mai târziu din *Configurează*. Costul pompei de căldură are nevoie de un COP: dă o temperatură exterioară, o entitate meteo sau un COP măsurat.",
+        "data": {
+          "heat_source_switch": "Comutatorul sursei de căldură",
+          "switch_on_means": "Când comutatorul e pornit, sursa este",
+          "outdoor_temperature_entity": "Temperatura exterioară",
+          "weather_entity": "Vremea (prognoză orară)",
+          "cop_heating_entity": "COP măsurat, încălzire",
+          "cop_dhw_entity": "COP măsurat, apă caldă",
+          "grid_power_entity": "Puterea din rețea",
+          "grid_power_flip": "Senzorul de rețea arată exportul ca pozitiv",
+          "heat_pump_power_entity": "Puterea pompei de căldură",
+          "house_power_entity": "Puterea casei (toată casa)",
+          "battery_soc_entity": "Nivelul de încărcare al bateriei",
+          "battery_capacity_kwh": "Capacitatea bateriei",
+          "battery_reserve_pct": "Rezerva bateriei",
+          "battery_power_entity": "Puterea bateriei"
+        },
+        "data_description": {
+          "heat_source_switch": "Doar citit: arată ce sursă funcționează acum și de când. Această versiune nu îl comută niciodată.",
+          "cop_heating_entity": "Un senzor cu COP-ul pompei de căldură, ideal unul mereu disponibil (de ex. COP-ul de azi). Dă COP-ul de acum, iar curba e scalată după el pentru orele următoare.",
+          "cop_dhw_entity": "La fel pentru apa caldă.",
+          "grid_power_entity": "Pozitiv la consum din rețea, negativ la export. Exportul este surplusul.",
+          "heat_pump_power_entity": "Ca puterea pompei de căldură să nu fie socotită împotriva ei, acum și în consumul învățat al casei.",
+          "house_power_entity": "Învățată din istoric (are nevoie de statistici pe termen lung), fără pompa de căldură, pentru a prognoza surplusul împreună cu prognoza solară din panoul Energie.",
+          "battery_soc_entity": "Cu capacitatea, prognoza urmărește bateria: într-o zi în care se umple oricum, soarele folosit de pompă ar fi fost doar exportat mai târziu, deci contează ca surplus; într-o zi în care nu se umple, soarele e păstrat pentru seară.",
+          "battery_reserve_pct": "Nivelul sub care bateria nu se descarcă.",
+          "battery_power_entity": "Pozitivă la încărcare. Încărcarea contează ca surplus acum într-o zi în care bateria se umple oricum."
         }
       }
     },
     "error": {
       "no_prices": "Acest senzor nu are un atribut `prices` utilizabil.",
       "no_price": "Acest senzor nu are o valoare numerică.",
-      "bad_curve": "Scrie perechi ca `-10: 2.2, 0: 3.2, 10: 4.4` (°C între -50 și 50, COP între 0.5 și 15)."
+      "not_a_series": "Acest senzor are un singur preț, nu o serie. Pentru un tarif fix întoarce-te și alege **Senzori de preț**.",
+      "bad_cop_curve_heating": "La *Avansat: pompa de căldură*, eficiența la încălzire cere perechi ca `-10: 2.2, 0: 3.2, 10: 4.4` (°C între -50 și 50, COP între 0.5 și 15).",
+      "bad_cop_curve_dhw": "La *Avansat: pompa de căldură*, eficiența la apă caldă cere perechi ca `-10: 1.8, 0: 2.5, 10: 3.3` (°C între -50 și 50, COP între 0.5 și 15)."
     },
     "abort": {
       "single_instance_allowed": "Deja configurat."
@@ -74,20 +118,20 @@
         "title": "Prețuri energie electrică",
         "description": "De unde vin prețurile energiei electrice?",
         "menu_options": {
-          "source_series": "Un senzor cu o serie de prețuri (piața spot, de ex. OPCOM PZU Upcoming prices)",
-          "source_sensors": "Doi senzori cu prețul curent de cumpărare și de vânzare (de ex. un tarif fix)"
+          "source_series": "Serie de prețuri: un senzor cu prețurile pentru orele următoare (tarif dinamic, de ex. OPCOM PZU Upcoming prices)",
+          "source_sensors": "Senzori de preț: un senzor cu prețul de cumpărare și unul cu cel de vânzare (tarif fix)"
         }
       },
       "source_series": {
         "title": "Serie de prețuri",
-        "description": "Un senzor cu atributul `prices`: rânduri cu început, sfârșit, preț de cumpărare și de vânzare pe kWh. Dă prețurile pentru restul zilei și pentru mâine, ca planul să poată privi înainte.",
+        "description": "Un senzor cu atributul `prices`: rânduri cu început, sfârșit, preț de cumpărare și de vânzare pe kWh. Dă prețurile pentru restul zilei și pentru mâine, ca planul să poată privi înainte.\n\nPentru un tarif fix, cu un singur preț care nu se schimbă, întoarce-te și alege **Senzori de preț**.",
         "data": {
           "price_entity": "Senzorul cu seria de prețuri"
         }
       },
       "source_sensors": {
         "title": "Senzori de preț",
-        "description": "Senzori cu prețul pe care îl plătești și cel pe care îl primești acum pe kWh, cu taxe și TVA. Planul presupune că rămân la fel.",
+        "description": "Senzori cu prețul pe care îl plătești și cel pe care îl primești acum pe kWh, cu taxe și TVA. Planul presupune că rămân la fel.\n\nNu ai astfel de senzori? Creează întâi doi: *Setări → Dispozitive și servicii → Ajutoare → Creează ajutor → Număr*, unul cu prețul de cumpărare și unul cu cel de vânzare pe kWh (cu TVA), apoi revino.",
         "data": {
           "buy_price_entity": "Preț de cumpărare (ce plătești)",
           "sell_price_entity": "Preț de vânzare (ce primești)"
@@ -98,45 +142,64 @@
       },
       "heat": {
         "title": "Gaz și pompă de căldură",
-        "description": "Costul unui kWh de căldură este **preț gaz / randament** pentru centrală și **preț energie electrică / COP** pentru pompa de căldură.\n\nPrețul gazului și randamentul trebuie să fie pe aceeași bază. Facturile din România folosesc puterea calorifică superioară (PCS), iar pe această bază o centrală în condensare ajunge la circa 90-97 % (randamentele peste 100 % sunt pe baza inferioară). Apa caldă la circa 70 °C aproape nu condensează, deci are propriul randament, mai mic.",
+        "description": "Cât costă un kWh de căldură: la centrală **prețul gazului / randament**, la pompa de căldură **prețul energiei electrice / eficiența ei (COP)**.\n\nPrețul gazului și randamentul trebuie să fie pe aceeași bază. Facturile din România folosesc puterea calorifică superioară (PCS); pe această bază o centrală în condensare ajunge la circa 90-97 % (valorile peste 100 % sunt pe baza inferioară). Apa caldă la circa 70 °C aproape nu condensează, deci are propriul randament, mai mic.",
         "data": {
           "gas_price": "Prețul gazului pe kWh",
           "gas_price_entity": "Senzor cu prețul gazului (opțional)",
           "boiler_efficiency_heating_pct": "Randamentul centralei, încălzire",
           "boiler_efficiency_dhw_pct": "Randamentul centralei, apă caldă",
-          "cop_curve_heating": "COP pompă de căldură, încălzire",
-          "cop_curve_dhw": "COP pompă de căldură, apă caldă",
-          "heat_pump_power_kw": "Puterea electrică a pompei de căldură în funcționare"
+          "heat_pump": "Avansat: pompa de căldură"
         },
         "data_description": {
           "gas_price": "Din factură, cu TVA, pe baza PCS.",
-          "gas_price_entity": "Dacă e setat, înlocuiește numărul de mai sus (de ex. un input_number actualizat la fiecare factură).",
-          "cop_curve_heating": "Perechi temperatură exterioară și COP, de ex. `-10: 2.2, 0: 3.2, 10: 4.4`. Între puncte e o linie dreaptă; în afara lor, cel mai apropiat punct.",
-          "cop_curve_dhw": "La fel pentru apa caldă, care cere apă mai fierbinte și are un COP mai mic.",
-          "heat_pump_power_kw": "Folosită pentru a ști cât din pompa de căldură acoperă surplusul când nu funcționează."
+          "gas_price_entity": "Dacă e setat, înlocuiește numărul de mai sus (de ex. un input_number actualizat la fiecare factură)."
+        },
+        "sections": {
+          "heat_pump": {
+            "name": "Avansat: pompa de căldură",
+            "description": "Lasă-le cum sunt dacă nu cunoști datele pompei tale de căldură.",
+            "data": {
+              "cop_curve_heating": "Eficiența după temperatura exterioară, încălzire",
+              "cop_curve_dhw": "Eficiența după temperatura exterioară, apă caldă",
+              "heat_pump_power_kw": "Consumul electric în funcționare"
+            },
+            "data_description": {
+              "cop_curve_heating": "Câți kWh de căldură face pompa din 1 kWh de energie electrică (COP-ul ei) la fiecare temperatură exterioară: `0: 3.2` înseamnă 3,2 la 0 °C. Scade când e frig. Valorile implicite se potrivesc unei pompe obișnuite cu încălzire în pardoseală. Cu un senzor de *COP măsurat*, aceasta arată doar cât de mult crește sau scade cu temperatura, deci valorile implicite sunt de obicei bune.",
+              "cop_curve_dhw": "La fel pentru prepararea apei calde, unde e mai mică pentru că apa trebuie să fie mai fierbinte.",
+              "heat_pump_power_kw": "Cam cât consumă pompa când încălzește, în kW. Folosit doar pentru a aprecia dacă surplusul solar o poate acoperi cât timp e oprită; când funcționează, senzorul *puterea pompei de căldură* dă valoarea reală."
+            }
+          }
         }
       },
       "sensors": {
         "title": "Senzori",
-        "description": "Toți sunt opționali. Fără senzorul de rețea surplusul nu e folosit; fără o entitate meteo, planul folosește temperatura exterioară de acum pentru toate orele.",
+        "description": "Toți sunt opționali, dar costul pompei de căldură are nevoie de un COP: dă o temperatură exterioară, o entitate meteo sau un COP măsurat. Fără senzorul de rețea surplusul nu e folosit; fără o entitate meteo, planul folosește temperatura exterioară de acum pentru toate orele.",
         "data": {
           "heat_source_switch": "Comutatorul sursei de căldură",
           "switch_on_means": "Când comutatorul e pornit, sursa este",
           "outdoor_temperature_entity": "Temperatura exterioară",
           "weather_entity": "Vremea (prognoză orară)",
+          "cop_heating_entity": "COP măsurat, încălzire",
+          "cop_dhw_entity": "COP măsurat, apă caldă",
           "grid_power_entity": "Puterea din rețea",
           "grid_power_flip": "Senzorul de rețea arată exportul ca pozitiv",
           "heat_pump_power_entity": "Puterea pompei de căldură",
           "house_power_entity": "Puterea casei (toată casa)",
           "battery_soc_entity": "Nivelul de încărcare al bateriei",
-          "battery_capacity_kwh": "Capacitatea bateriei"
+          "battery_capacity_kwh": "Capacitatea bateriei",
+          "battery_reserve_pct": "Rezerva bateriei",
+          "battery_power_entity": "Puterea bateriei"
         },
         "data_description": {
           "heat_source_switch": "Doar citit: arată ce sursă funcționează acum și de când. Această versiune nu îl comută niciodată.",
+          "cop_heating_entity": "Un senzor cu COP-ul pompei de căldură, ideal unul mereu disponibil (de ex. COP-ul de azi). Dă COP-ul de acum, iar curba e scalată după el pentru orele următoare.",
+          "cop_dhw_entity": "La fel pentru apa caldă.",
           "grid_power_entity": "Pozitiv la consum din rețea, negativ la export. Exportul este surplusul.",
-          "heat_pump_power_entity": "Ca puterea pompei de căldură să nu fie socotită împotriva ei.",
-          "house_power_entity": "Învățată din istoric (are nevoie de statistici pe termen lung) pentru a prognoza surplusul împreună cu prognoza solară din panoul Energie.",
-          "battery_soc_entity": "Cu capacitatea, prognoza lasă bateria să ia surplusul întâi, până se umple."
+          "heat_pump_power_entity": "Ca puterea pompei de căldură să nu fie socotită împotriva ei, acum și în consumul învățat al casei.",
+          "house_power_entity": "Învățată din istoric (are nevoie de statistici pe termen lung), fără pompa de căldură, pentru a prognoza surplusul împreună cu prognoza solară din panoul Energie.",
+          "battery_soc_entity": "Cu capacitatea, prognoza urmărește bateria: într-o zi în care se umple oricum, soarele folosit de pompă ar fi fost doar exportat mai târziu, deci contează ca surplus; într-o zi în care nu se umple, soarele e păstrat pentru seară.",
+          "battery_reserve_pct": "Nivelul sub care bateria nu se descarcă.",
+          "battery_power_entity": "Pozitivă la încărcare. Încărcarea contează ca surplus acum într-o zi în care bateria se umple oricum."
         }
       },
       "behaviour": {
@@ -153,7 +216,15 @@
     "error": {
       "no_prices": "Acest senzor nu are un atribut `prices` utilizabil.",
       "no_price": "Acest senzor nu are o valoare numerică.",
-      "bad_curve": "Scrie perechi ca `-10: 2.2, 0: 3.2, 10: 4.4` (°C între -50 și 50, COP între 0.5 și 15)."
+      "not_a_series": "Acest senzor are un singur preț, nu o serie. Pentru un tarif fix întoarce-te și alege **Senzori de preț**.",
+      "bad_cop_curve_heating": "La *Avansat: pompa de căldură*, eficiența la încălzire cere perechi ca `-10: 2.2, 0: 3.2, 10: 4.4` (°C între -50 și 50, COP între 0.5 și 15).",
+      "bad_cop_curve_dhw": "La *Avansat: pompa de căldură*, eficiența la apă caldă cere perechi ca `-10: 1.8, 0: 2.5, 10: 3.3` (°C între -50 și 50, COP între 0.5 și 15)."
+    }
+  },
+  "issues": {
+    "no_cop_input": {
+      "title": "Heat Source Planner nu are COP",
+      "description": "Fără o temperatură exterioară, o entitate meteo sau un COP măsurat costul pompei de căldură nu poate fi calculat, deci nu există recomandare. Setează unul din *Setări → Dispozitive și servicii → Heat Source Planner → Configurează → Senzori*."
     }
   },
   "entity": {
@@ -200,6 +271,30 @@
       },
       "break_even_cop": {
         "name": "COP de echilibru"
+      },
+      "cheaper_by": {
+        "name": "Mai ieftin cu",
+        "state_attributes": {
+          "source": {
+            "name": "Sursa",
+            "state": {
+              "heat_pump": "Pompă de căldură",
+              "gas_boiler": "Centrală pe gaz"
+            }
+          }
+        }
+      },
+      "dhw_cheaper_by": {
+        "name": "Apă caldă mai ieftină cu",
+        "state_attributes": {
+          "source": {
+            "name": "Sursa",
+            "state": {
+              "heat_pump": "Pompă de căldură",
+              "gas_boiler": "Centrală pe gaz"
+            }
+          }
+        }
       }
     },
     "binary_sensor": {

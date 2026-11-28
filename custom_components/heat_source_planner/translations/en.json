@@ -5,20 +5,20 @@
         "title": "Electricity prices",
         "description": "Where do the electricity prices come from?",
         "menu_options": {
-          "source_series": "A sensor with a price series (spot market, e.g. OPCOM PZU Upcoming prices)",
-          "source_sensors": "Two sensors with the current buy and sell price (e.g. a fixed tariff)"
+          "source_series": "Price series: one sensor with the prices for the coming hours (dynamic tariff, e.g. OPCOM PZU Upcoming prices)",
+          "source_sensors": "Price sensors: one sensor with the buy price and one with the sell price (fixed tariff)"
         }
       },
       "source_series": {
         "title": "Price series",
-        "description": "A sensor with a `prices` attribute: rows of start, end, buy and sell per kWh. It gives the prices for the rest of today and tomorrow, so the plan can look ahead.",
+        "description": "A sensor with a `prices` attribute: rows of start, end, buy and sell per kWh. It gives the prices for the rest of today and tomorrow, so the plan can look ahead.\n\nOn a fixed tariff, with one price that does not change, go back and choose **Price sensors** instead.",
         "data": {
           "price_entity": "Price series sensor"
         }
       },
       "source_sensors": {
         "title": "Price sensors",
-        "description": "Sensors with the price you pay and the price you receive per kWh now, taxes and VAT included. The plan assumes they stay the same.",
+        "description": "Sensors with the price you pay and the price you receive per kWh now, taxes and VAT included. The plan assumes they stay the same.\n\nNo such sensors yet? Create two first: *Settings → Devices & services → Helpers → Create helper → Number*, one with the buy price and one with the sell price per kWh (VAT included), then come back.",
         "data": {
           "buy_price_entity": "Buy price (what you pay)",
           "sell_price_entity": "Sell price (what you receive)"
@@ -29,29 +29,73 @@
       },
       "heat": {
         "title": "Gas and heat pump",
-        "description": "The cost of a kWh of heat is **gas price / efficiency** for the boiler and **electricity price / COP** for the heat pump.\n\nThe gas price and the efficiency must be on the same basis. Romanian invoices bill the gross calorific value (PCS), and on that basis a condensing boiler reaches about 90 to 97 % (efficiencies above 100 % are on the net basis). Making hot water at about 70 °C barely condenses, so it gets its own, lower efficiency.",
+        "description": "What a kWh of heat costs: for the boiler the **gas price / efficiency**, for the heat pump the **electricity price / its efficiency (COP)**.\n\nTake the gas price and the efficiency on the same basis. Romanian invoices bill the gross calorific value (PCS); on that basis a condensing boiler reaches about 90 to 97 % (figures above 100 % are on the net basis). Hot water at about 70 °C barely condenses, so it has its own, lower efficiency.",
         "data": {
           "gas_price": "Gas price per kWh",
           "gas_price_entity": "Gas price sensor (optional)",
           "boiler_efficiency_heating_pct": "Boiler efficiency, space heating",
           "boiler_efficiency_dhw_pct": "Boiler efficiency, hot water",
-          "cop_curve_heating": "Heat pump COP, space heating",
-          "cop_curve_dhw": "Heat pump COP, hot water",
-          "heat_pump_power_kw": "Heat pump electrical power while running"
+          "heat_pump": "Advanced: heat pump"
         },
         "data_description": {
           "gas_price": "From your invoice, VAT included, on the PCS basis.",
-          "gas_price_entity": "If set, it replaces the number above (e.g. an input_number you update with each invoice).",
-          "cop_curve_heating": "Outdoor temperature and COP pairs, e.g. `-10: 2.2, 0: 3.2, 10: 4.4`. In between it is a straight line; outside, the nearest point.",
-          "cop_curve_dhw": "The same for hot water, which needs hotter water and has a lower COP.",
-          "heat_pump_power_kw": "Used to tell how much of the heat pump the surplus covers when it is not running."
+          "gas_price_entity": "If set, it replaces the number above (e.g. an input_number you update with each invoice)."
+        },
+        "sections": {
+          "heat_pump": {
+            "name": "Advanced: heat pump",
+            "description": "Leave these as they are unless you know your heat pump's figures.",
+            "data": {
+              "cop_curve_heating": "Efficiency by outdoor temperature, heating",
+              "cop_curve_dhw": "Efficiency by outdoor temperature, hot water",
+              "heat_pump_power_kw": "Electricity it uses while running"
+            },
+            "data_description": {
+              "cop_curve_heating": "How many kWh of heat the heat pump makes from 1 kWh of electricity (its COP) at each outdoor temperature: `0: 3.2` means 3.2 at 0 °C. It gets worse in the cold. The defaults suit a typical heat pump with floor heating. With a *measured COP* sensor this only says how much better or worse it gets as the temperature changes, so the defaults are usually fine.",
+              "cop_curve_dhw": "The same for making hot water, which is lower because the water must be hotter.",
+              "heat_pump_power_kw": "About how much the heat pump draws while heating, in kW. Only used to judge whether spare solar power can cover it while it is off; while it runs, the *heat pump power* sensor gives the real value."
+            }
+          }
+        }
+      },
+      "sensors": {
+        "title": "Sensors",
+        "description": "All optional, and you can change them later under *Configure*. The heat pump's cost needs a COP: give an outdoor temperature, a weather entity or a measured COP.",
+        "data": {
+          "heat_source_switch": "Heat source switch",
+          "switch_on_means": "When the switch is on, the source is",
+          "outdoor_temperature_entity": "Outdoor temperature",
+          "weather_entity": "Weather (hourly forecast)",
+          "cop_heating_entity": "Measured COP, space heating",
+          "cop_dhw_entity": "Measured COP, hot water",
+          "grid_power_entity": "Grid power",
+          "grid_power_flip": "The grid sensor reports export as positive",
+          "heat_pump_power_entity": "Heat pump power",
+          "house_power_entity": "House power (the whole house)",
+          "battery_soc_entity": "Battery state of charge",
+          "battery_capacity_kwh": "Battery capacity",
+          "battery_reserve_pct": "Battery reserve",
+          "battery_power_entity": "Battery power"
+        },
+        "data_description": {
+          "heat_source_switch": "Read only: tells which source runs now and since when. This version never switches it.",
+          "cop_heating_entity": "A sensor with the heat pump's COP, best one that is always available (e.g. today's COP). It sets the COP now, and the curve is scaled to it for the coming hours.",
+          "cop_dhw_entity": "The same for hot water.",
+          "grid_power_entity": "Positive when importing, negative when exporting. Export is the surplus.",
+          "heat_pump_power_entity": "So that the heat pump's own power is not counted against it, now and in the house's learned load.",
+          "house_power_entity": "Learned from its history (it needs long-term statistics), minus the heat pump, to forecast the surplus with the solar forecast from the Energy dashboard.",
+          "battery_soc_entity": "With the capacity, the forecast follows the battery: on a day it fills anyway, sun the heat pump uses would only have been exported later, so it counts as surplus; on a day it does not fill, the sun is kept for the evening.",
+          "battery_reserve_pct": "The level the battery does not discharge below.",
+          "battery_power_entity": "Positive while charging. Charging counts as surplus now on a day the battery fills anyway."
         }
       }
     },
     "error": {
       "no_prices": "This sensor has no usable `prices` attribute.",
       "no_price": "This sensor has no numeric value.",
-      "bad_curve": "Write pairs like `-10: 2.2, 0: 3.2, 10: 4.4` (°C from -50 to 50, COP from 0.5 to 15)."
+      "not_a_series": "This sensor holds one price, not a series. For a fixed tariff go back and choose **Price sensors**.",
+      "bad_cop_curve_heating": "Under *Advanced: heat pump*, the heating efficiency needs pairs like `-10: 2.2, 0: 3.2, 10: 4.4` (°C from -50 to 50, COP from 0.5 to 15).",
+      "bad_cop_curve_dhw": "Under *Advanced: heat pump*, the hot water efficiency needs pairs like `-10: 1.8, 0: 2.5, 10: 3.3` (°C from -50 to 50, COP from 0.5 to 15)."
     },
     "abort": {
       "single_instance_allowed": "Already configured."
@@ -74,20 +118,20 @@
         "title": "Electricity prices",
         "description": "Where do the electricity prices come from?",
         "menu_options": {
-          "source_series": "A sensor with a price series (spot market, e.g. OPCOM PZU Upcoming prices)",
-          "source_sensors": "Two sensors with the current buy and sell price (e.g. a fixed tariff)"
+          "source_series": "Price series: one sensor with the prices for the coming hours (dynamic tariff, e.g. OPCOM PZU Upcoming prices)",
+          "source_sensors": "Price sensors: one sensor with the buy price and one with the sell price (fixed tariff)"
         }
       },
       "source_series": {
         "title": "Price series",
-        "description": "A sensor with a `prices` attribute: rows of start, end, buy and sell per kWh. It gives the prices for the rest of today and tomorrow, so the plan can look ahead.",
+        "description": "A sensor with a `prices` attribute: rows of start, end, buy and sell per kWh. It gives the prices for the rest of today and tomorrow, so the plan can look ahead.\n\nOn a fixed tariff, with one price that does not change, go back and choose **Price sensors** instead.",
         "data": {
           "price_entity": "Price series sensor"
         }
       },
       "source_sensors": {
         "title": "Price sensors",
-        "description": "Sensors with the price you pay and the price you receive per kWh now, taxes and VAT included. The plan assumes they stay the same.",
+        "description": "Sensors with the price you pay and the price you receive per kWh now, taxes and VAT included. The plan assumes they stay the same.\n\nNo such sensors yet? Create two first: *Settings → Devices & services → Helpers → Create helper → Number*, one with the buy price and one with the sell price per kWh (VAT included), then come back.",
         "data": {
           "buy_price_entity": "Buy price (what you pay)",
           "sell_price_entity": "Sell price (what you receive)"
@@ -98,45 +142,64 @@
       },
       "heat": {
         "title": "Gas and heat pump",
-        "description": "The cost of a kWh of heat is **gas price / efficiency** for the boiler and **electricity price / COP** for the heat pump.\n\nThe gas price and the efficiency must be on the same basis. Romanian invoices bill the gross calorific value (PCS), and on that basis a condensing boiler reaches about 90 to 97 % (efficiencies above 100 % are on the net basis). Making hot water at about 70 °C barely condenses, so it gets its own, lower efficiency.",
+        "description": "What a kWh of heat costs: for the boiler the **gas price / efficiency**, for the heat pump the **electricity price / its efficiency (COP)**.\n\nTake the gas price and the efficiency on the same basis. Romanian invoices bill the gross calorific value (PCS); on that basis a condensing boiler reaches about 90 to 97 % (figures above 100 % are on the net basis). Hot water at about 70 °C barely condenses, so it has its own, lower efficiency.",
         "data": {
           "gas_price": "Gas price per kWh",
           "gas_price_entity": "Gas price sensor (optional)",
           "boiler_efficiency_heating_pct": "Boiler efficiency, space heating",
           "boiler_efficiency_dhw_pct": "Boiler efficiency, hot water",
-          "cop_curve_heating": "Heat pump COP, space heating",
-          "cop_curve_dhw": "Heat pump COP, hot water",
-          "heat_pump_power_kw": "Heat pump electrical power while running"
+          "heat_pump": "Advanced: heat pump"
         },
         "data_description": {
           "gas_price": "From your invoice, VAT included, on the PCS basis.",
-          "gas_price_entity": "If set, it replaces the number above (e.g. an input_number you update with each invoice).",
-          "cop_curve_heating": "Outdoor temperature and COP pairs, e.g. `-10: 2.2, 0: 3.2, 10: 4.4`. In between it is a straight line; outside, the nearest point.",
-          "cop_curve_dhw": "The same for hot water, which needs hotter water and has a lower COP.",
-          "heat_pump_power_kw": "Used to tell how much of the heat pump the surplus covers when it is not running."
+          "gas_price_entity": "If set, it replaces the number above (e.g. an input_number you update with each invoice)."
+        },
+        "sections": {
+          "heat_pump": {
+            "name": "Advanced: heat pump",
+            "description": "Leave these as they are unless you know your heat pump's figures.",
+            "data": {
+              "cop_curve_heating": "Efficiency by outdoor temperature, heating",
+              "cop_curve_dhw": "Efficiency by outdoor temperature, hot water",
+              "heat_pump_power_kw": "Electricity it uses while running"
+            },
+            "data_description": {
+              "cop_curve_heating": "How many kWh of heat the heat pump makes from 1 kWh of electricity (its COP) at each outdoor temperature: `0: 3.2` means 3.2 at 0 °C. It gets worse in the cold. The defaults suit a typical heat pump with floor heating. With a *measured COP* sensor this only says how much better or worse it gets as the temperature changes, so the defaults are usually fine.",
+              "cop_curve_dhw": "The same for making hot water, which is lower because the water must be hotter.",
+              "heat_pump_power_kw": "About how much the heat pump draws while heating, in kW. Only used to judge whether spare solar power can cover it while it is off; while it runs, the *heat pump power* sensor gives the real value."
+            }
+          }
         }
       },
       "sensors": {
         "title": "Sensors",
-        "description": "All optional. Without a grid sensor the surplus is not used; without a weather entity the plan uses today's outdoor temperature for every hour.",
+        "description": "All optional, but the heat pump's cost needs a COP: give an outdoor temperature, a weather entity or a measured COP. Without a grid sensor the surplus is not used; without a weather entity the plan uses the outdoor temperature of now for every hour.",
         "data": {
           "heat_source_switch": "Heat source switch",
           "switch_on_means": "When the switch is on, the source is",
           "outdoor_temperature_entity": "Outdoor temperature",
           "weather_entity": "Weather (hourly forecast)",
+          "cop_heating_entity": "Measured COP, space heating",
+          "cop_dhw_entity": "Measured COP, hot water",
           "grid_power_entity": "Grid power",
           "grid_power_flip": "The grid sensor reports export as positive",
           "heat_pump_power_entity": "Heat pump power",
           "house_power_entity": "House power (the whole house)",
           "battery_soc_entity": "Battery state of charge",
-          "battery_capacity_kwh": "Battery capacity"
+          "battery_capacity_kwh": "Battery capacity",
+          "battery_reserve_pct": "Battery reserve",
+          "battery_power_entity": "Battery power"
         },
         "data_description": {
           "heat_source_switch": "Read only: tells which source runs now and since when. This version never switches it.",
+          "cop_heating_entity": "A sensor with the heat pump's COP, best one that is always available (e.g. today's COP). It sets the COP now, and the curve is scaled to it for the coming hours.",
+          "cop_dhw_entity": "The same for hot water.",
           "grid_power_entity": "Positive when importing, negative when exporting. Export is the surplus.",
-          "heat_pump_power_entity": "So that the heat pump's own power is not counted against it.",
-          "house_power_entity": "Learned from its history (it needs long-term statistics) to forecast the surplus with the solar forecast from the Energy dashboard.",
-          "battery_soc_entity": "With the capacity, the forecast lets the battery take the surplus first until it is full."
+          "heat_pump_power_entity": "So that the heat pump's own power is not counted against it, now and in the house's learned load.",
+          "house_power_entity": "Learned from its history (it needs long-term statistics), minus the heat pump, to forecast the surplus with the solar forecast from the Energy dashboard.",
+          "battery_soc_entity": "With the capacity, the forecast follows the battery: on a day it fills anyway, sun the heat pump uses would only have been exported later, so it counts as surplus; on a day it does not fill, the sun is kept for the evening.",
+          "battery_reserve_pct": "The level the battery does not discharge below.",
+          "battery_power_entity": "Positive while charging. Charging counts as surplus now on a day the battery fills anyway."
         }
       },
       "behaviour": {
@@ -153,7 +216,15 @@
     "error": {
       "no_prices": "This sensor has no usable `prices` attribute.",
       "no_price": "This sensor has no numeric value.",
-      "bad_curve": "Write pairs like `-10: 2.2, 0: 3.2, 10: 4.4` (°C from -50 to 50, COP from 0.5 to 15)."
+      "not_a_series": "This sensor holds one price, not a series. For a fixed tariff go back and choose **Price sensors**.",
+      "bad_cop_curve_heating": "Under *Advanced: heat pump*, the heating efficiency needs pairs like `-10: 2.2, 0: 3.2, 10: 4.4` (°C from -50 to 50, COP from 0.5 to 15).",
+      "bad_cop_curve_dhw": "Under *Advanced: heat pump*, the hot water efficiency needs pairs like `-10: 1.8, 0: 2.5, 10: 3.3` (°C from -50 to 50, COP from 0.5 to 15)."
+    }
+  },
+  "issues": {
+    "no_cop_input": {
+      "title": "Heat Source Planner has no COP",
+      "description": "Without an outdoor temperature, a weather entity or a measured COP the heat pump's cost cannot be worked out, so there is no recommendation. Set one under *Settings → Devices & services → Heat Source Planner → Configure → Sensors*."
     }
   },
   "entity": {
@@ -200,6 +271,30 @@
       },
       "break_even_cop": {
         "name": "Break-even COP"
+      },
+      "cheaper_by": {
+        "name": "Cheaper by",
+        "state_attributes": {
+          "source": {
+            "name": "Source",
+            "state": {
+              "heat_pump": "Heat pump",
+              "gas_boiler": "Gas boiler"
+            }
+          }
+        }
+      },
+      "dhw_cheaper_by": {
+        "name": "DHW cheaper by",
+        "state_attributes": {
+          "source": {
+            "name": "Source",
+            "state": {
+              "heat_pump": "Heat pump",
+              "gas_boiler": "Gas boiler"
+            }
+          }
+        }
       }
     },
     "binary_sensor": {

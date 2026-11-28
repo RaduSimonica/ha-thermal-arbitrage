@@ -7,6 +7,7 @@ from typing import Any
 import voluptuous as vol
 from homeassistant.config_entries import ConfigFlow, ConfigFlowResult, OptionsFlow
 from homeassistant.core import callback
+from homeassistant.data_entry_flow import section
 from homeassistant.helpers.selector import (
     BooleanSelector,
     EntitySelector,
@@ -21,10 +22,14 @@ from homeassistant.helpers.selector import (
 
 from .const import (
     CONF_BATTERY_CAPACITY,
+    CONF_BATTERY_POWER_ENTITY,
+    CONF_BATTERY_RESERVE,
     CONF_BATTERY_SOC_ENTITY,
     CONF_BUY_ENTITY,
     CONF_COP_DHW,
+    CONF_COP_DHW_ENTITY,
     CONF_COP_HEATING,
+    CONF_COP_HEATING_ENTITY,
     CONF_EFFICIENCY_DHW,
     CONF_EFFICIENCY_HEATING,
     CONF_GAS_PRICE,
@@ -67,16 +72,37 @@ def _num(minimum: float, maximum: float, step: float | str, unit: str | None = N
     return NumberSelector(config)
 
 
+HEAT_PUMP_SECTION = "heat_pump"  # collapsed: the defaults suit most users
+
+
+def heat_pump_schema() -> dict:
+    return {
+        vol.Required(CONF_COP_HEATING): TextSelector(),
+        vol.Required(CONF_COP_DHW): TextSelector(),
+        vol.Required(CONF_HEAT_PUMP_KW): _num(0.1, 50, 0.1, "kW"),
+    }
+
+
 def heat_schema() -> dict:
     return {
         vol.Required(CONF_GAS_PRICE): _num(0, 100, "any"),
         vol.Optional(CONF_GAS_PRICE_ENTITY): _NUMERIC,
         vol.Required(CONF_EFFICIENCY_HEATING): _num(50, 120, 0.5, "%"),
         vol.Required(CONF_EFFICIENCY_DHW): _num(50, 120, 0.5, "%"),
-        vol.Required(CONF_COP_HEATING): TextSelector(),
-        vol.Required(CONF_COP_DHW): TextSelector(),
-        vol.Required(CONF_HEAT_PUMP_KW): _num(0.1, 50, 0.1, "kW"),
+        vol.Required(HEAT_PUMP_SECTION): section(vol.Schema(heat_pump_schema()), {"collapsed": True}),
     }
+
+
+def heat_suggested(values: dict[str, Any]) -> dict[str, Any]:
+    """Suggested values for the heat page, with the heat pump fields inside their section."""
+    flat = {k: v for k, v in heat_schema().items() if k.schema != HEAT_PUMP_SECTION}
+    return _suggested(flat, values) | {HEAT_PUMP_SECTION: _suggested(heat_pump_schema(), values)}
+
+
+def flatten_heat(values: dict[str, Any]) -> dict[str, Any]:
+    """The submitted page, with the section's fields brought up to the top level."""
+    out = {k: v for k, v in values.items() if k != HEAT_PUMP_SECTION}
+    return out | dict(values.get(HEAT_PUMP_SECTION) or {})
 
 
 def sensors_schema() -> dict:
@@ -87,12 +113,16 @@ def sensors_schema() -> dict:
         ),
         vol.Optional(CONF_OUTDOOR_ENTITY): _NUMERIC,
         vol.Optional(CONF_WEATHER_ENTITY): EntitySelector(EntitySelectorConfig(domain="weather")),
+        vol.Optional(CONF_COP_HEATING_ENTITY): _NUMERIC,
+        vol.Optional(CONF_COP_DHW_ENTITY): _NUMERIC,
         vol.Optional(CONF_GRID_ENTITY): _NUMERIC,
         vol.Optional(CONF_GRID_FLIP): BooleanSelector(),
         vol.Optional(CONF_HEAT_PUMP_POWER_ENTITY): _NUMERIC,
         vol.Optional(CONF_HOUSE_ENTITY): _NUMERIC,
         vol.Optional(CONF_BATTERY_SOC_ENTITY): _NUMERIC,
         vol.Optional(CONF_BATTERY_CAPACITY): _num(0.1, 1000, 0.1, "kWh"),
+        vol.Optional(CONF_BATTERY_RESERVE): _num(0, 100, 1, "%"),
+        vol.Optional(CONF_BATTERY_POWER_ENTITY): _NUMERIC,
     }
 
 
@@ -120,7 +150,7 @@ def heat_errors(values: dict[str, Any]) -> dict[str, str]:
         try:
             parse_curve(values.get(key, ""))
         except CurveError:
-            return {key: "bad_curve"}
+            return {"base": f"bad_{key}"}  # shown above the form, the field sits in a collapsed section
     return {}
 
 
@@ -143,9 +173,13 @@ def _clear_emptied(values: dict[str, Any], submitted: dict[str, Any], keys: tupl
 
 def _series_errors(hass, values: dict[str, Any]) -> dict[str, str]:
     state = hass.states.get(values.get(CONF_PRICE_ENTITY, ""))
-    if state is None or not parse_prices(state.attributes.get("prices")):
+    if state is not None and parse_prices(state.attributes.get("prices")):
+        return {}
+    try:
+        float(state.state) if state else float("x")
+    except ValueError:
         return {"base": "no_prices"}
-    return {}
+    return {"base": "not_a_series"}  # one price, not a series: the other menu option fits
 
 
 def _sensor_errors(hass, values: dict[str, Any]) -> dict[str, str]:
@@ -166,6 +200,7 @@ class HeatSourceConfigFlow(ConfigFlow, domain=DOMAIN):
 
     def __init__(self) -> None:
         self._data: dict[str, Any] = {}
+        self._options: dict[str, Any] = {}
 
     async def async_step_user(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         return self.async_show_menu(step_id="user", menu_options=["source_series", "source_sensors"])
@@ -197,16 +232,29 @@ class HeatSourceConfigFlow(ConfigFlow, domain=DOMAIN):
         )
 
     async def async_step_heat(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
-        schema = heat_schema()
         errors: dict[str, str] = {}
         if user_input is not None:
-            errors = heat_errors(user_input)
+            values = flatten_heat(user_input)
+            errors = heat_errors(values)
             if not errors:
-                return self.async_create_entry(title=NAME, data=self._data, options=heat_values(user_input))
+                self._options = heat_values(values)
+                return await self.async_step_sensors()
         return self.async_show_form(
             step_id="heat",
-            data_schema=self.add_suggested_values_to_schema(vol.Schema(schema), user_input or _suggested(schema, {})),
+            data_schema=self.add_suggested_values_to_schema(
+                vol.Schema(heat_schema()), user_input or heat_suggested({})
+            ),
             errors=errors,
+        )
+
+    async def async_step_sensors(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """The sensors, all optional, so the first setup gives a working plan."""
+        schema = sensors_schema()
+        if user_input is not None:
+            return self.async_create_entry(title=NAME, data=self._data, options=self._options | user_input)
+        return self.async_show_form(
+            step_id="sensors",
+            data_schema=self.add_suggested_values_to_schema(vol.Schema(schema), _suggested(schema, {})),
         )
 
     @staticmethod
@@ -265,17 +313,17 @@ class HeatSourceOptionsFlow(OptionsFlow):
         )
 
     async def async_step_heat(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
-        schema = heat_schema()
         errors: dict[str, str] = {}
         if user_input is not None:
-            errors = heat_errors(user_input)
+            values = flatten_heat(user_input)
+            errors = heat_errors(values)
             if not errors:
-                self._options = _clear_emptied(self._options, heat_values(user_input), (CONF_GAS_PRICE_ENTITY,))
+                self._options = _clear_emptied(self._options, heat_values(values), (CONF_GAS_PRICE_ENTITY,))
                 return await self.async_step_init()
         return self.async_show_form(
             step_id="heat",
             data_schema=self.add_suggested_values_to_schema(
-                vol.Schema(schema), user_input or _suggested(schema, self._options)
+                vol.Schema(heat_schema()), user_input or heat_suggested(self._options)
             ),
             errors=errors,
         )

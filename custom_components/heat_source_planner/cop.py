@@ -1,4 +1,4 @@
-"""COP of the heat pump as a function of the outdoor temperature.
+"""COP of the heat pump as a function of the outdoor temperature, optionally fitted to a measured COP.
 
 The curve is written as "outdoor °C: COP" pairs, for example
 ``-10: 2.2, 0: 3.2, 10: 4.4``. Between two points the COP is interpolated in a
@@ -36,6 +36,40 @@ class CopCurve:
 
     def text(self) -> str:
         return ", ".join(f"{_fmt(t)}: {_fmt(c)}" for t, c in self.points)
+
+
+MIN_SCALE = 0.5  # a measured COP may move the curve by at most a factor of 2 either way
+MAX_SCALE = 2.0
+
+
+def usable(value: float | None) -> float | None:
+    """A COP reading, or None if it is missing or not believable (0 at midnight, a start-up spike)."""
+    return value if value is not None and MIN_COP <= value <= MAX_COP else None
+
+
+@dataclass(frozen=True, slots=True)
+class CopModel:
+    """The curve, scaled so that it passes through a measured COP.
+
+    With a measured COP of 3.13 at 4 °C where the curve says 3.6, every temperature gets
+    3.13 / 3.6 of the curve: the shape comes from the curve, the level from the heat pump.
+    Without a temperature only the measured value is known, so it is used as it is.
+    """
+
+    curve: CopCurve
+    measured: float | None = None
+    measured_at: float | None = None  # outdoor °C when it was measured
+
+    @property
+    def scale(self) -> float:
+        if self.measured is None or self.measured_at is None:
+            return 1.0
+        return min(max(self.measured / self.curve.at(self.measured_at), MIN_SCALE), MAX_SCALE)
+
+    def at(self, temperature: float | None) -> float | None:
+        if temperature is None:
+            return self.measured
+        return self.curve.at(temperature) * self.scale
 
 
 def _fmt(value: float) -> str:

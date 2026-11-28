@@ -13,13 +13,13 @@ from homeassistant.components.sensor import (
     SensorEntityDescription,
     SensorStateClass,
 )
-from homeassistant.const import UnitOfPower
+from homeassistant.const import PERCENTAGE, UnitOfPower
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.util import dt as dt_util
 
 from . import HeatSourceConfigEntry
-from .const import SOURCES
+from .const import HEAT_PUMP, SOURCES
 from .coordinator import HeatSourceCoordinator, PlanData
 from .entity import HeatSourceEntity
 from .planner import Costs, Step
@@ -69,6 +69,8 @@ async def async_setup_entry(
         SurplusSensor(coordinator),
         NextChangeSensor(coordinator),
         PlanSensor(coordinator),
+        CheaperBySensor(coordinator, dhw=False),
+        CheaperBySensor(coordinator, dhw=True),
     ]
     entities += [CostSensor(coordinator, d) for d in COST_SENSORS]
     async_add_entities(entities)
@@ -117,8 +119,41 @@ class RecommendedSourceSensor(HeatSourceEntity, SensorEntity):
             "reason": step.reason if step else None,
             "running_now": d.current,
             "running_since": _local(d.since) if d.since else None,
-            "dhw_cheaper": step.costs.cheaper_dhw if step and step.costs else None,
+            "dhw_cheaper": step.costs.cheaper_dhw if step else None,
+            "missing": d.missing,
         }
+
+
+class CheaperBySensor(HeatSourceEntity, SensorEntity):
+    """How much cheaper the cheaper source is now, in % of the dearer one; attribute ``source``."""
+
+    _attr_native_unit_of_measurement = PERCENTAGE
+    _attr_state_class = SensorStateClass.MEASUREMENT
+    _attr_suggested_display_precision = 0
+
+    def __init__(self, coordinator: HeatSourceCoordinator, dhw: bool) -> None:
+        super().__init__(coordinator, "dhw_cheaper_by" if dhw else "cheaper_by")
+        self._dhw = dhw
+
+    def _now(self) -> tuple[str | None, float | None]:
+        c = _costs(self.coordinator.data)
+        if c is None:
+            return None, None
+        if self._dhw:
+            return c.cheaper_dhw, c.cheaper_by_dhw
+        return c.cheaper, c.cheaper_by
+
+    @property
+    def native_value(self) -> float | None:
+        return _round(self._now()[1], 1)
+
+    @property
+    def icon(self) -> str:
+        return "mdi:heat-pump" if self._now()[0] == HEAT_PUMP else "mdi:fire"
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        return {"source": self._now()[0]}
 
 
 class SurplusSensor(HeatSourceEntity, SensorEntity):
@@ -174,6 +209,9 @@ def plan_row(step: Step) -> dict[str, Any]:
         "heat_pump_dhw_cost": _round(c.heat_pump_dhw) if c else None,
         "gas_boiler_dhw_cost": _round(c.gas_boiler_dhw) if c else None,
         "dhw_cheaper": c.cheaper_dhw if c else None,
+        "cheaper": c.cheaper if c else None,
+        "cheaper_by": _round(c.cheaper_by, 1) if c else None,
+        "dhw_cheaper_by": _round(c.cheaper_by_dhw, 1) if c else None,
         "surplus_kw": _round(iv.surplus_kw, 3),
     }
 
