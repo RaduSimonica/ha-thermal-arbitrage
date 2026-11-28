@@ -32,9 +32,16 @@ async def test_user_flow_with_price_sensors(hass):
     )
     assert result["step_id"] == "heat"
     result = await hass.config_entries.flow.async_configure(result["flow_id"], HEAT | {"cop_curve_heating": "0:3 ,10: 4"})
+    assert result["step_id"] == "sensors"  # the setup goes on to the sensors
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"],
+        {"switch_on_means": "heat_pump", "outdoor_temperature_entity": OUTDOOR, "cop_heating_entity": "sensor.cop"},
+    )
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert result["data"] == {"price_source": "sensors", "buy_price_entity": BUY, "sell_price_entity": SELL}
     assert result["options"]["cop_curve_heating"] == "0: 3, 10: 4"  # stored tidy
+    assert result["options"]["outdoor_temperature_entity"] == OUTDOOR
+    assert result["options"]["cop_heating_entity"] == "sensor.cop"
 
 
 async def test_user_flow_with_a_series(hass):
@@ -42,17 +49,25 @@ async def test_user_flow_with_a_series(hass):
     result = await _start(hass, "source_series")
     result = await hass.config_entries.flow.async_configure(result["flow_id"], {"price_entity": SERIES})
     result = await hass.config_entries.flow.async_configure(result["flow_id"], HEAT)
-    assert result["type"] is FlowResultType.CREATE_ENTRY
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"switch_on_means": "heat_pump"})
+    assert result["type"] is FlowResultType.CREATE_ENTRY  # every sensor may stay empty
     assert result["data"] == {"price_source": "series", "price_entity": SERIES}
 
 
 @pytest.mark.parametrize("attrs", [None, {}, {"prices": []}, {"prices": "x"}])
 async def test_series_without_prices_is_refused(hass, attrs):
     if attrs is not None:
-        hass.states.async_set(SERIES, "0", attrs)
+        hass.states.async_set(SERIES, "unknown", attrs)
     result = await _start(hass, "source_series")
     result = await hass.config_entries.flow.async_configure(result["flow_id"], {"price_entity": SERIES})
     assert result["type"] is FlowResultType.FORM and result["errors"] == {"base": "no_prices"}
+
+
+async def test_a_single_price_on_the_series_page_points_to_price_sensors(hass):
+    set_prices(hass)
+    result = await _start(hass, "source_series")
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"price_entity": BUY})
+    assert result["errors"] == {"base": "not_a_series"}
 
 
 async def test_price_sensor_without_a_number_is_refused(hass):

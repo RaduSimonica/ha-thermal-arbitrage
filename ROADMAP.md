@@ -9,5 +9,9 @@ Each step is a snapshot release tested on a real installation before the next.
 | 3 | **Grid-loss failover:** grid lost longer than 5 min → gas, whatever the battery; back to the heat pump after 30 min of stable grid if it is the cheaper source (both delays configurable) | |
 | 4 | **Heat pump health:** backup heater on → COP 1; error codes → heat pump unavailable; no switching during defrost | |
 | 5 | **Hot-water boost:** gas makes hot water fast when the tank is low and in use, then hands back. Waits for the DHW 3-way valve; built and tested with simulated entities, off until then | |
-| 6 | **Learn the COP** from the heat pump's own history (heat out, electricity in, outdoor temperature) | |
+| 6 | **Learn the COP** from the heat pump's own history (heat out, electricity in, outdoor temperature). A measured COP sensor already fits the curve's level (0.2.0); this would learn its shape | |
 | 7 | **Pre-heating:** move heating to cheap hours within comfort limits | idea |
+
+## Smaller improvements
+
+Done in 0.2.0-snapshot.1: a clearer price setup, the sensors in the first setup, saying what is missing (attribute and repair issue), and a measured COP that the curve is fitted to (a first part of step 6).

@@ -66,9 +66,23 @@ def test_surplus_prices_the_covered_part_at_the_sell_price():
     assert c.electricity == pytest.approx(1.0)  # half at 0.5, half at 1.5
 
 
-def test_missing_temperature_or_price_gives_no_costs():
-    assert costs(iv(0, temp=None), settings()) is None
-    assert costs(iv(0, buy=None), settings()) is None
+def test_without_a_cop_or_a_price_only_the_gas_side_is_known():
+    for c in (costs(iv(0, temp=None), settings()), costs(iv(0, buy=None), settings())):
+        assert c.gas_boiler == pytest.approx(0.317 / 0.95)
+        assert c.gas_boiler_dhw == pytest.approx(0.317 / 0.85)
+        assert c.heat_pump is None and c.heat_pump_dhw is None and c.cheaper is None
+    no_cop = costs(iv(0, temp=None), settings())
+    assert no_cop.break_even_cop == pytest.approx(1.3138 / (0.317 / 0.95))  # needs only the prices
+    assert no_cop.break_even_price is None
+    assert costs(iv(0, buy=None), settings()).break_even_cop is None
+
+
+def test_a_known_cop_beats_the_curve_and_needs_no_temperature():
+    start = T0
+    known = Interval(start, start + timedelta(minutes=15), 1.3138, 0.9, None, 0.0, 1.5, cop=4.0, cop_dhw=3.0)
+    c = costs(known, settings())
+    assert c.cop == 4.0 and c.heat_pump == pytest.approx(1.3138 / 4.0)
+    assert c.heat_pump_dhw == pytest.approx(1.3138 / 3.0)
 
 
 def test_missing_sell_counts_as_zero():
@@ -129,7 +143,7 @@ def test_a_high_sell_price_makes_the_surplus_worth_exporting():
 def test_rows_without_data_keep_the_running_source():
     steps = plan([iv(0, temp=None), iv(1)], settings(), HEAT_PUMP, T0 - timedelta(hours=1), T0)
     assert steps[0].source == HEAT_PUMP and steps[0].reason == REASON_NO_DATA
-    assert steps[0].costs is None
+    assert steps[0].costs.heat_pump is None and steps[0].costs.gas_boiler > 0
 
 
 def test_next_change_finds_the_first_other_source():

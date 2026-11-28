@@ -174,13 +174,66 @@ async def test_the_quarter_hour_tick_moves_the_plan(hass, sensors_entry, freezer
     assert hass.states.get(PLAN).attributes["plan"][0]["start"] == "2026-11-28T12:15:00+02:00"
 
 
-async def test_no_temperature_means_no_recommendation(hass, sensors_entry, freezer):
+async def test_no_temperature_means_no_recommendation_but_the_gas_cost(hass, sensors_entry, freezer):
     freezer.move_to(NOW)
     set_prices(hass)
     await setup(hass, sensors_entry)  # no outdoor sensor value, no weather
     state = hass.states.get(RECOMMENDED)
     assert state.state == "unknown"
     assert state.attributes["reason"] == "no_data"
+    assert state.attributes["missing"] == ["cop"]
+    assert value(hass, "sensor.heat_source_planner_gas_boiler_heat_cost") == pytest.approx(0.317 / 0.95, abs=1e-4)
+    assert hass.states.get("sensor.heat_source_planner_heat_pump_heat_cost").state == "unknown"
+
+
+async def test_a_measured_cop_works_without_any_temperature(hass, sensors_entry, freezer):
+    freezer.move_to(NOW)
+    set_prices(hass, 1.49, 0.59)
+    hass.states.async_set("sensor.cop", "5.0")
+    hass.config_entries.async_update_entry(sensors_entry, options={"cop_heating_entity": "sensor.cop"})
+    await setup(hass, sensors_entry)
+    assert value(hass, "sensor.heat_source_planner_cop_heating") == 5.0
+    assert value(hass, "sensor.heat_source_planner_heat_pump_heat_cost") == pytest.approx(1.49 / 5.0, abs=1e-4)
+    assert hass.states.get(RECOMMENDED).state == "heat_pump"
+    rows = hass.states.get(PLAN).attributes["plan"]
+    assert all(r["cop"] == 5.0 for r in rows)  # no temperature anywhere: the measured value throughout
+
+
+async def test_a_measured_cop_scales_the_curve_for_the_coming_hours(hass, sensors_entry, freezer):
+    freezer.move_to(NOW)
+    set_prices(hass)
+    set_outdoor(hass, 5)  # the default curve: 3.8 at 5 °C, 4.4 at 10 °C
+    fake_weather(hass, {"2026-11-28T12:00:00+02:00": 5, "2026-11-28T16:00:00+02:00": 10})
+    hass.states.async_set("sensor.cop", "3.04")  # 80 % of the curve
+    with_options(hass, sensors_entry, weather_entity="weather.home", cop_heating_entity="sensor.cop")
+    await setup(hass, sensors_entry)
+    await hass.async_block_till_done()
+    rows = {r["start"]: r for r in hass.states.get(PLAN).attributes["plan"]}
+    assert rows["2026-11-28T12:00:00+02:00"]["cop"] == 3.04
+    assert rows["2026-11-28T16:00:00+02:00"]["cop"] == pytest.approx(4.4 * 0.8, abs=0.01)
+
+
+async def test_an_unbelievable_cop_reading_falls_back_to_the_curve(hass, sensors_entry, freezer):
+    freezer.move_to(NOW)
+    set_prices(hass)
+    set_outdoor(hass, 5)
+    hass.states.async_set("sensor.cop", "0")  # a daily COP just after midnight
+    with_options(hass, sensors_entry, cop_heating_entity="sensor.cop")
+    await setup(hass, sensors_entry)
+    assert value(hass, "sensor.heat_source_planner_cop_heating") == pytest.approx(3.8)
+
+
+async def test_a_repair_issue_says_when_nothing_can_give_a_cop(hass, sensors_entry, freezer):
+    from homeassistant.helpers import issue_registry as ir
+
+    freezer.move_to(NOW)
+    set_prices(hass)
+    hass.config_entries.async_update_entry(sensors_entry, options={})
+    await setup(hass, sensors_entry)
+    assert ir.async_get(hass).async_get_issue("heat_source_planner", "no_cop_input")
+    with_options(hass, sensors_entry, outdoor_temperature_entity="sensor.outdoor")
+    await hass.async_block_till_done()  # the change reloads the entry
+    assert ir.async_get(hass).async_get_issue("heat_source_planner", "no_cop_input") is None
 
 
 async def test_gas_price_sensor_replaces_the_number(hass, sensors_entry, freezer):

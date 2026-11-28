@@ -5,7 +5,9 @@ from __future__ import annotations
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers import issue_registry as ir
 
+from .const import DOMAIN, ISSUE_NO_COP_INPUT
 from .coordinator import HeatSourceCoordinator
 
 PLATFORMS = [Platform.SENSOR, Platform.BINARY_SENSOR]
@@ -28,3 +30,7 @@ async def _reload(hass: HomeAssistant, entry: HeatSourceConfigEntry) -> None:
 
 async def async_unload_entry(hass: HomeAssistant, entry: HeatSourceConfigEntry) -> bool:
     return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+
+
+async def async_remove_entry(hass: HomeAssistant, entry: HeatSourceConfigEntry) -> None:
+    ir.async_delete_issue(hass, DOMAIN, ISSUE_NO_COP_INPUT)

@@ -117,7 +117,8 @@ class RecommendedSourceSensor(HeatSourceEntity, SensorEntity):
             "reason": step.reason if step else None,
             "running_now": d.current,
             "running_since": _local(d.since) if d.since else None,
-            "dhw_cheaper": step.costs.cheaper_dhw if step and step.costs else None,
+            "dhw_cheaper": step.costs.cheaper_dhw if step else None,
+            "missing": d.missing,
         }
 
 

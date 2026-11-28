@@ -9,6 +9,7 @@ from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import Event, EventStateChangedData, HomeAssistant, State, callback
+from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.event import async_track_state_change_event, async_track_utc_time_change
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 from homeassistant.util import dt as dt_util
@@ -18,6 +19,8 @@ from .const import (
     CONF_BATTERY_CAPACITY,
     CONF_BATTERY_SOC_ENTITY,
     CONF_BUY_ENTITY,
+    CONF_COP_DHW_ENTITY,
+    CONF_COP_HEATING_ENTITY,
     CONF_GAS_PRICE_ENTITY,
     CONF_GRID_ENTITY,
     CONF_GRID_FLIP,
@@ -34,8 +37,12 @@ from .const import (
     DOMAIN,
     GAS_BOILER,
     HEAT_PUMP,
+    ISSUE_NO_COP_INPUT,
+    MISSING_COP,
+    MISSING_PRICE,
     SOURCE_SENSORS,
 )
+from .cop import CopModel, usable
 from .forecast import KEEP_DAYS, POWER_UNITS, LoadProfile, parse_hourly, temperature_at
 from .planner import RUNNING_KW, Interval, Settings, Step, fill_battery, next_change, plan
 from .prices import PricePoint, currency_of, local_day_bounds, parse_prices
@@ -56,6 +63,7 @@ class PlanData:
     surplus_kw: float | None = None  # available to the heat pump now
     settings: Settings | None = None
     inputs: dict[str, Any] = field(default_factory=dict)  # what the decision used, for diagnostics
+    missing: list[str] = field(default_factory=list)  # why the heat pump's cost is unknown now
 
     @property
     def now(self) -> Step | None:
@@ -94,7 +102,21 @@ class HeatSourceCoordinator(DataUpdateCoordinator[PlanData]):
 
     # -- start ------------------------------------------------------------------
 
+    def has_cop_input(self) -> bool:
+        """Whether anything can give a COP: a temperature (sensor or forecast) or a measured COP."""
+        return any(self._opt(k) for k in (CONF_OUTDOOR_ENTITY, CONF_WEATHER_ENTITY, CONF_COP_HEATING_ENTITY))
+
+    def _update_issue(self) -> None:
+        if self.has_cop_input():
+            ir.async_delete_issue(self.hass, DOMAIN, ISSUE_NO_COP_INPUT)
+        else:
+            ir.async_create_issue(
+                self.hass, DOMAIN, ISSUE_NO_COP_INPUT, is_fixable=False,
+                severity=ir.IssueSeverity.WARNING, translation_key=ISSUE_NO_COP_INPUT,
+            )
+
     async def async_start(self) -> None:
+        self._update_issue()
         watched = [
             e for e in (
                 self.buy_entity if self.source_type == SOURCE_SENSORS else self.price_entity,
@@ -214,6 +236,10 @@ class HeatSourceCoordinator(DataUpdateCoordinator[PlanData]):
             return None
         return value * factor
 
+    def _cop_reading(self, key: str) -> float | None:
+        reading = self._number(self._opt(key))
+        return usable(reading[0]) if reading else None
+
     def _current_source(self) -> tuple[str | None, datetime | None]:
         state: State | None = self.hass.states.get(self._opt(CONF_SWITCH) or "")
         if state is None or state.state not in ("on", "off"):
@@ -269,22 +295,35 @@ class HeatSourceCoordinator(DataUpdateCoordinator[PlanData]):
         surplus_now = max(-grid_kw + (hp_live if running else 0.0), 0.0) if grid_kw is not None else 0.0
         outdoor = self._number(self._opt(CONF_OUTDOOR_ENTITY))
         outdoor_now = outdoor[0] if outdoor else None
+        temp_now = outdoor_now if outdoor_now is not None else temperature_at(self.weather_hourly, now)
+        # A measured COP sets the level now; the curve gives how it changes with the temperature.
+        cop = CopModel(cfg.cop_heating, self._cop_reading(CONF_COP_HEATING_ENTITY), temp_now)
+        cop_dhw = CopModel(cfg.cop_dhw, self._cop_reading(CONF_COP_DHW_ENTITY), temp_now)
 
         future_surplus = self._future_surplus(points[1:], now, tz)
         intervals: list[Interval] = []
         for i, p in enumerate(points):
             if i == 0:
-                temp = outdoor_now if outdoor_now is not None else temperature_at(self.weather_hourly, p.start)
                 intervals.append(Interval(
-                    p.start, p.end, p.buy, p.sell, temp, surplus_now, hp_live if running else typical_kw,
+                    p.start, p.end, p.buy, p.sell, temp_now, surplus_now, hp_live if running else typical_kw,
+                    cop.measured if cop.measured is not None else cop.at(temp_now),
+                    cop_dhw.measured if cop_dhw.measured is not None else cop_dhw.at(temp_now),
                 ))
             else:
                 temp = temperature_at(self.weather_hourly, p.start)
                 if temp is None:
                     temp = outdoor_now
-                intervals.append(Interval(p.start, p.end, p.buy, p.sell, temp, future_surplus[i - 1], typical_kw))
+                intervals.append(Interval(
+                    p.start, p.end, p.buy, p.sell, temp, future_surplus[i - 1], typical_kw,
+                    cop.at(temp), cop_dhw.at(temp),
+                ))
 
         steps = plan(intervals, cfg, current, since, now)
+        missing = []
+        if not steps or steps[0].interval.buy is None:
+            missing.append(MISSING_PRICE)
+        if not steps or steps[0].costs.cop is None:
+            missing.append(MISSING_COP)
         return PlanData(
             steps=steps,
             current=current,
@@ -293,11 +332,17 @@ class HeatSourceCoordinator(DataUpdateCoordinator[PlanData]):
             gas_price=gas,
             surplus_kw=surplus_now if grid_kw is not None else None,
             settings=cfg,
+            missing=missing,
             inputs={
                 "grid_kw": grid_kw,
                 "heat_pump_kw": hp_live,
                 "heat_pump_running": running,
                 "outdoor_temperature": outdoor_now,
+                "temperature_used_now": temp_now,
+                "cop_heating_measured": cop.measured,
+                "cop_dhw_measured": cop_dhw.measured,
+                "cop_heating_scale": round(cop.scale, 3),
+                "cop_dhw_scale": round(cop_dhw.scale, 3),
                 "weather_hours": len(self.weather_hourly),
                 "solar_forecast_intervals": len(self.solar_forecast),
                 "house_load_days_learned": self.load.days_learned(),
