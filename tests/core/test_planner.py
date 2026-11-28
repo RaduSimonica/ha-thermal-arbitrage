@@ -58,6 +58,18 @@ def test_cost_of_heat_from_each_source():
     assert c.break_even_price == pytest.approx(0.317 / 0.95 * 3.0)
 
 
+def test_how_much_cheaper_in_percent_of_the_dearer_source():
+    c = costs(iv(0, buy=1.49, temp=5.0), settings(cop_heating=parse_curve("0: 3.1")))
+    assert c.cheaper == GAS_BOILER
+    assert c.cheaper_by == pytest.approx((1.49 / 3.1 - 0.317 / 0.95) / (1.49 / 3.1) * 100)  # about 31 %
+    free = costs(iv(0, buy=1.49, sell=0.0, surplus=5.0), settings())
+    assert free.cheaper == HEAT_PUMP and free.cheaper_by == pytest.approx(100.0)  # runs on wasted sun
+    assert costs(iv(0, temp=None), settings()).cheaper_by is None
+    dhw = costs(iv(0, buy=0.5), settings())
+    assert dhw.cheaper_dhw == HEAT_PUMP
+    assert dhw.cheaper_by_dhw == pytest.approx((0.317 / 0.85 - 0.5 / 2.5) / (0.317 / 0.85) * 100)
+
+
 def test_surplus_prices_the_covered_part_at_the_sell_price():
     assert surplus_share(0.75, 1.5) == 0.5
     assert surplus_share(5, 1.5) == 1.0

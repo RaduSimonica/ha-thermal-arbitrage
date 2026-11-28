@@ -2,6 +2,11 @@
 
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.2.0-snapshot.4] - 2026-11-28
+
+### Added
+- **How much cheaper:** `sensor.heat_source_planner_cheaper_by` and `..._dhw_cheaper_by`, the cheaper source's advantage in % of the dearer one (100 % = free), with attribute `source` and an icon that follows it. Plan rows get `cheaper`, `cheaper_by` and `dhw_cheaper_by`; the example card a dashed line for it; the README a tile that reads *Gas boiler · 31 %*.
+
 ## [0.2.0-snapshot.3] - 2026-11-28
 
 ### Added

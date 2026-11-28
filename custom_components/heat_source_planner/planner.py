@@ -85,6 +85,15 @@ class Costs:
         return HEAT_PUMP if self.heat_pump_dhw < self.gas_boiler_dhw else GAS_BOILER
 
     @property
+    def cheaper_by(self) -> float | None:
+        """How much cheaper the cheaper source is, in % of the dearer one (100 = free)."""
+        return _cheaper_by(self.heat_pump, self.gas_boiler)
+
+    @property
+    def cheaper_by_dhw(self) -> float | None:
+        return _cheaper_by(self.heat_pump_dhw, self.gas_boiler_dhw)
+
+    @property
     def break_even_cop(self) -> float | None:
         """The COP at which both cost the same (needs no COP, only the prices)."""
         if self.electricity is None or self.gas_boiler <= 0:
@@ -95,6 +104,13 @@ class Costs:
     def break_even_price(self) -> float | None:
         """The electricity price at which both cost the same, at this COP."""
         return self.gas_boiler * self.cop if self.cop is not None else None
+
+
+def _cheaper_by(heat_pump: float | None, gas: float) -> float | None:
+    if heat_pump is None:
+        return None
+    dearer, cheaper = max(heat_pump, gas), min(heat_pump, gas)
+    return (dearer - cheaper) / dearer * 100 if dearer > 0 else None
 
 
 @dataclass(frozen=True, slots=True)

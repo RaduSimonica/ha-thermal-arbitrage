@@ -62,6 +62,7 @@ The plan is redone every 15 minutes and whenever the prices, the gas price or th
 | Entity | What it shows |
 |---|---|
 | `sensor.heat_source_planner_recommended_source` | `heat_pump` or `gas_boiler`, with `reason` (`cheaper`, `solar_surplus`, `margin`, `min_run_time`, `no_data`), what runs now and since when, which is cheaper for hot water, and `missing` (`electricity_price`, `cop`) when there is no recommendation |
+| `sensor.heat_source_planner_cheaper_by`, `..._dhw_cheaper_by` | how much cheaper the cheaper source is now, in % of the dearer one (100 % = free), with attribute `source`: *gas 31 % cheaper*, or on sun that would be wasted *heat pump 100 % cheaper* |
 | `binary_sensor.heat_source_planner_heat_pump_preferred` | on when the heat pump is recommended |
 | `sensor.heat_source_planner_heat_pump_heat_cost`, `..._gas_boiler_heat_cost` | cost of a kWh of heat now, space heating |
 | `sensor.heat_source_planner_heat_pump_dhw_cost`, `..._gas_boiler_dhw_cost` | the same for hot water |
@@ -90,9 +91,23 @@ Each plan row:
   heat_pump_dhw_cost: 0.3147
   gas_boiler_dhw_cost: 0.3729
   dhw_cheaper: heat_pump
+  cheaper: heat_pump        # space heating
+  cheaper_by: 27.9          # % of the dearer source
+  dhw_cheaper_by: 15.6
   surplus_kw: 2.1
+```
+
+## Tile
+
+A tile that reads *Gas boiler · 31 %*:
+
+```yaml
+type: tile
+entity: sensor.heat_source_planner_cheaper_by
+name: Cheaper to run
+state_content: [source, state]
 ```
 
 ## Chart
 
-[`examples/dashboards/heat-plan.yaml`](examples/dashboards/heat-plan.yaml) is an [apexcharts-card](https://github.com/RomRider/apexcharts-card) with both costs, the chosen source as bars and the expected surplus.
+[`examples/dashboards/heat-plan.yaml`](examples/dashboards/heat-plan.yaml) is an [apexcharts-card](https://github.com/RomRider/apexcharts-card) with both costs, the chosen source as bars, the expected surplus and how much cheaper the heat pump is (below zero: gas).

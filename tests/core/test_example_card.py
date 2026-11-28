@@ -9,6 +9,7 @@ CARD = Path(__file__).parents[2] / "examples" / "dashboards" / "heat-plan.yaml"
 ROW_FIELDS = {
     "start", "end", "source", "reason", "buy", "sell", "electricity", "outdoor_temp", "cop", "cop_dhw",
     "heat_pump_cost", "gas_boiler_cost", "heat_pump_dhw_cost", "gas_boiler_dhw_cost", "dhw_cheaper", "surplus_kw",
+    "cheaper", "cheaper_by", "dhw_cheaper_by",
 }
 
 

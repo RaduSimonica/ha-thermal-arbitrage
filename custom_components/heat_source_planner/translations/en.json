@@ -271,6 +271,30 @@
       },
       "break_even_cop": {
         "name": "Break-even COP"
+      },
+      "cheaper_by": {
+        "name": "Cheaper by",
+        "state_attributes": {
+          "source": {
+            "name": "Source",
+            "state": {
+              "heat_pump": "Heat pump",
+              "gas_boiler": "Gas boiler"
+            }
+          }
+        }
+      },
+      "dhw_cheaper_by": {
+        "name": "DHW cheaper by",
+        "state_attributes": {
+          "source": {
+            "name": "Source",
+            "state": {
+              "heat_pump": "Heat pump",
+              "gas_boiler": "Gas boiler"
+            }
+          }
+        }
       }
     },
     "binary_sensor": {
