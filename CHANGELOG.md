@@ -2,9 +2,9 @@
 
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/).
 
-## [0.1.0-snapshot.1] - 2026-11-27
+## [0.1.0] - 2026-11-28
 
-First snapshot: advice only, the integration never switches anything.
+First release: advice only, the integration never switches anything.
 
 ### Added
 - Cost of a kWh of heat from the heat pump (electricity price / COP) and from the gas boiler (gas price / efficiency), for space heating and for hot water separately.
