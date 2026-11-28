@@ -38,7 +38,7 @@ HACS → Custom repositories → add this repository as *Integration* → instal
 | Sensor | What it is for |
 |---|---|
 | Heat source switch, and what its *on* means | what runs and since when; the switch the integration sets when *Control* is on |
-| Controller failover active | while it is on, the integration leaves the switch alone |
+| Controller running on its own | a sensor that is on while the heating controller runs by itself (e.g. after losing contact with Home Assistant, until it hands control back); meanwhile the integration leaves the switch alone |
 | Outdoor temperature, weather entity | the COP from the curve; the hourly forecast for the coming hours |
 | Measured COP, space heating and hot water | sets the COP now and scales the curve to it |
 | Grid power | the surplus now (negative = export, or tick *flip*) |
@@ -66,7 +66,7 @@ The integration sets the heat source switch only while **`switch.heat_source_pla
 - It sets only the heat source switch, never the heat demand.
 - **`select.heat_source_planner_mode`**: `auto` follows the plan's choice for now (which keeps the minimum run times and the margin, so it does not flap); `heat_pump` or `gas_boiler` force that source.
 - **A manual change wins.** When you, or anything else, flip the heat source switch while *Control* is on, the integration leaves it alone for 2 hours (*Behaviour*), then follows the plan again. Choosing a mode ends the wait early. Its own changes are told apart from yours.
-- **The controller's failover wins.** While the *Controller failover active* sensor is on, the switch is left alone.
+- **The controller wins when it runs on its own.** While the *Controller running on its own* sensor is on (for example while the controller hands control back after losing contact with Home Assistant), the switch is left alone. While contact is lost the switch is unavailable anyway: the state is `no_switch`.
 - **No data, no change.** Without a recommendation (no price, no COP) it does nothing.
 - **`sensor.heat_source_planner_control_state`** says what it does: `off`, `following_plan`, `forced`, `manual_hold` (with `hold_until`), `failover`, `no_data`, `no_switch`; with `last_action` and when. The diagnostics file has the last 20 actions.
 

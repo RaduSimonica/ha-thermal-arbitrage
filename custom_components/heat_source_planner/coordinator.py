@@ -59,6 +59,7 @@ _LOGGER = logging.getLogger(__name__)
 
 UNAVAILABLE = ("unknown", "unavailable", "")
 STEP = timedelta(minutes=15)  # the grid used with price sensors (no series)
+OWN_WINDOW = timedelta(seconds=60)  # a device may confirm our switch change late, without our context
 
 
 @dataclass(slots=True)
@@ -111,6 +112,7 @@ class HeatSourceCoordinator(DataUpdateCoordinator[PlanData]):
         self.decision = Decision(STATE_OFF)
         self.actions: deque[dict[str, Any]] = deque(maxlen=20)
         self._own_contexts: deque[str] = deque(maxlen=20)
+        self._requested: tuple[str, datetime] | None = None  # switch state we asked for, and when
         self._act_lock = asyncio.Lock()
         self._control_listeners: list[Callable[[], None]] = []
 
@@ -188,10 +190,12 @@ class HeatSourceCoordinator(DataUpdateCoordinator[PlanData]):
             return
         if old.state == new.state or new.context.id in self._own_contexts or not self.control_enabled:
             return
+        now = dt_util.utcnow()
+        if self._requested is not None and self._requested[0] == new.state and now - self._requested[1] < OWN_WINDOW:
+            return  # our own change, confirmed late by the device (the context was lost on the way)
         hours = float(settings.get(self.options, CONF_HOLD_HOURS) or 0)
         if hours <= 0:
             return
-        now = dt_util.utcnow()
         self.hold_until = now + timedelta(hours=hours)
         self._log("manual_flip", self._source_of(new.state), now)
         self._control_changed()
@@ -231,6 +235,7 @@ class HeatSourceCoordinator(DataUpdateCoordinator[PlanData]):
                 on_means = settings.get(self.options, CONF_SWITCH_ON)
                 context = Context()
                 self._own_contexts.append(context.id)
+                self._requested = ("on" if decision.target == on_means else "off", now)
                 try:
                     await self.hass.services.async_call(
                         entity.split(".")[0], "turn_on" if decision.target == on_means else "turn_off",

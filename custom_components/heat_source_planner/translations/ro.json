@@ -64,7 +64,7 @@
         "data": {
           "heat_source_switch": "Comutatorul sursei de căldură",
           "switch_on_means": "Când comutatorul e pornit, sursa este",
-          "failover_entity": "Failover-ul controllerului activ",
+          "failover_entity": "Controllerul funcționează singur",
           "outdoor_temperature_entity": "Temperatura exterioară",
           "weather_entity": "Vremea (prognoză orară)",
           "cop_heating_entity": "COP măsurat, încălzire",
@@ -80,7 +80,7 @@
         },
         "data_description": {
           "heat_source_switch": "Arată ce sursă funcționează acum și de când. Integrarea îl comută doar cât timp comutatorul ei *Control* e pornit.",
-          "failover_entity": "Cât timp e pornit (controllerul a trecut singur pe sursa de rezervă), integrarea nu atinge comutatorul sursei de căldură.",
+          "failover_entity": "Un senzor pornit cât timp controllerul de încălzire funcționează singur (de exemplu după ce a pierdut legătura cu Home Assistant, până predă controlul înapoi). Între timp integrarea nu atinge comutatorul sursei de căldură.",
           "cop_heating_entity": "Un senzor cu COP-ul pompei de căldură, ideal unul mereu disponibil (de ex. COP-ul de azi). Dă COP-ul de acum, iar curba e scalată după el pentru orele următoare.",
           "cop_dhw_entity": "La fel pentru apa caldă.",
           "grid_power_entity": "Pozitiv la consum din rețea, negativ la export. Exportul este surplusul.",
@@ -179,7 +179,7 @@
         "data": {
           "heat_source_switch": "Comutatorul sursei de căldură",
           "switch_on_means": "Când comutatorul e pornit, sursa este",
-          "failover_entity": "Failover-ul controllerului activ",
+          "failover_entity": "Controllerul funcționează singur",
           "outdoor_temperature_entity": "Temperatura exterioară",
           "weather_entity": "Vremea (prognoză orară)",
           "cop_heating_entity": "COP măsurat, încălzire",
@@ -195,7 +195,7 @@
         },
         "data_description": {
           "heat_source_switch": "Arată ce sursă funcționează acum și de când. Integrarea îl comută doar cât timp comutatorul ei *Control* e pornit.",
-          "failover_entity": "Cât timp e pornit (controllerul a trecut singur pe sursa de rezervă), integrarea nu atinge comutatorul sursei de căldură.",
+          "failover_entity": "Un senzor pornit cât timp controllerul de încălzire funcționează singur (de exemplu după ce a pierdut legătura cu Home Assistant, până predă controlul înapoi). Între timp integrarea nu atinge comutatorul sursei de căldură.",
           "cop_heating_entity": "Un senzor cu COP-ul pompei de căldură, ideal unul mereu disponibil (de ex. COP-ul de azi). Dă COP-ul de acum, iar curba e scalată după el pentru orele următoare.",
           "cop_dhw_entity": "La fel pentru apa caldă.",
           "grid_power_entity": "Pozitiv la consum din rețea, negativ la export. Exportul este surplusul.",
@@ -311,7 +311,7 @@
           "following_plan": "Urmează planul",
           "forced": "Forțat",
           "manual_hold": "Așteaptă după o schimbare manuală",
-          "failover": "Failover controller",
+          "failover": "Controllerul funcționează singur",
           "no_data": "Nicio recomandare",
           "no_switch": "Fără comutator de sursă"
         }
