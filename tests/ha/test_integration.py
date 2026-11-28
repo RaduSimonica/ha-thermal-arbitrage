@@ -174,6 +174,21 @@ async def test_the_quarter_hour_tick_moves_the_plan(hass, sensors_entry, freezer
     assert hass.states.get(PLAN).attributes["plan"][0]["start"] == "2026-11-28T12:15:00+02:00"
 
 
+async def test_cheaper_by_sensors(hass, sensors_entry, freezer):
+    freezer.move_to(NOW)
+    set_prices(hass, 1.49, 0.59)
+    set_outdoor(hass, 5)  # COP 3.8 heating, 2.9 hot water
+    await setup(hass, sensors_entry)
+    state = hass.states.get("sensor.heat_source_planner_cheaper_by")
+    hp, gas = 1.49 / 3.8, 0.317 / 0.95
+    assert state.attributes["source"] == "gas_boiler" and state.attributes["icon"] == "mdi:fire"
+    assert float(state.state) == pytest.approx((hp - gas) / hp * 100, abs=0.05)
+    dhw = hass.states.get("sensor.heat_source_planner_dhw_cheaper_by")
+    assert dhw.attributes["source"] == "gas_boiler"
+    row = hass.states.get(PLAN).attributes["plan"][0]
+    assert row["cheaper"] == "gas_boiler" and row["cheaper_by"] == pytest.approx((hp - gas) / hp * 100, abs=0.05)
+
+
 async def test_no_temperature_means_no_recommendation_but_the_gas_cost(hass, sensors_entry, freezer):
     freezer.move_to(NOW)
     set_prices(hass)
