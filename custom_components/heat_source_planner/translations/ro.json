@@ -29,22 +29,33 @@
       },
       "heat": {
         "title": "Gaz și pompă de căldură",
-        "description": "Costul unui kWh de căldură este **preț gaz / randament** pentru centrală și **preț energie electrică / COP** pentru pompa de căldură.\n\nPrețul gazului și randamentul trebuie să fie pe aceeași bază. Facturile din România folosesc puterea calorifică superioară (PCS), iar pe această bază o centrală în condensare ajunge la circa 90-97 % (randamentele peste 100 % sunt pe baza inferioară). Apa caldă la circa 70 °C aproape nu condensează, deci are propriul randament, mai mic.",
+        "description": "Cât costă un kWh de căldură: la centrală **prețul gazului / randament**, la pompa de căldură **prețul energiei electrice / eficiența ei (COP)**.\n\nPrețul gazului și randamentul trebuie să fie pe aceeași bază. Facturile din România folosesc puterea calorifică superioară (PCS); pe această bază o centrală în condensare ajunge la circa 90-97 % (valorile peste 100 % sunt pe baza inferioară). Apa caldă la circa 70 °C aproape nu condensează, deci are propriul randament, mai mic.",
         "data": {
           "gas_price": "Prețul gazului pe kWh",
           "gas_price_entity": "Senzor cu prețul gazului (opțional)",
           "boiler_efficiency_heating_pct": "Randamentul centralei, încălzire",
           "boiler_efficiency_dhw_pct": "Randamentul centralei, apă caldă",
-          "cop_curve_heating": "COP pompă de căldură, încălzire",
-          "cop_curve_dhw": "COP pompă de căldură, apă caldă",
-          "heat_pump_power_kw": "Puterea electrică a pompei de căldură în funcționare"
+          "heat_pump": "Avansat: pompa de căldură"
         },
         "data_description": {
           "gas_price": "Din factură, cu TVA, pe baza PCS.",
-          "gas_price_entity": "Dacă e setat, înlocuiește numărul de mai sus (de ex. un input_number actualizat la fiecare factură).",
-          "cop_curve_heating": "Perechi temperatură exterioară și COP, de ex. `-10: 2.2, 0: 3.2, 10: 4.4`. Între puncte e o linie dreaptă; în afara lor, cel mai apropiat punct.",
-          "cop_curve_dhw": "La fel pentru apa caldă, care cere apă mai fierbinte și are un COP mai mic.",
-          "heat_pump_power_kw": "Folosită pentru a ști cât din pompa de căldură acoperă surplusul când nu funcționează."
+          "gas_price_entity": "Dacă e setat, înlocuiește numărul de mai sus (de ex. un input_number actualizat la fiecare factură)."
+        },
+        "sections": {
+          "heat_pump": {
+            "name": "Avansat: pompa de căldură",
+            "description": "Lasă-le cum sunt dacă nu cunoști datele pompei tale de căldură.",
+            "data": {
+              "cop_curve_heating": "Eficiența după temperatura exterioară, încălzire",
+              "cop_curve_dhw": "Eficiența după temperatura exterioară, apă caldă",
+              "heat_pump_power_kw": "Consumul electric în funcționare"
+            },
+            "data_description": {
+              "cop_curve_heating": "Câți kWh de căldură face pompa din 1 kWh de energie electrică (COP-ul ei) la fiecare temperatură exterioară: `0: 3.2` înseamnă 3,2 la 0 °C. Scade când e frig. Valorile implicite se potrivesc unei pompe obișnuite cu încălzire în pardoseală. Cu un senzor de *COP măsurat*, aceasta arată doar cât de mult crește sau scade cu temperatura, deci valorile implicite sunt de obicei bune.",
+              "cop_curve_dhw": "La fel pentru prepararea apei calde, unde e mai mică pentru că apa trebuie să fie mai fierbinte.",
+              "heat_pump_power_kw": "Cam cât consumă pompa când încălzește, în kW. Folosit doar pentru a aprecia dacă surplusul solar o poate acoperi cât timp e oprită; când funcționează, senzorul *puterea pompei de căldură* dă valoarea reală."
+            }
+          }
         }
       },
       "sensors": {
@@ -79,7 +90,8 @@
       "no_prices": "Acest senzor nu are un atribut `prices` utilizabil.",
       "no_price": "Acest senzor nu are o valoare numerică.",
       "not_a_series": "Acest senzor are un singur preț, nu o serie. Pentru un tarif fix întoarce-te și alege **Senzori de preț**.",
-      "bad_curve": "Scrie perechi ca `-10: 2.2, 0: 3.2, 10: 4.4` (°C între -50 și 50, COP între 0.5 și 15)."
+      "bad_cop_curve_heating": "La *Avansat: pompa de căldură*, eficiența la încălzire cere perechi ca `-10: 2.2, 0: 3.2, 10: 4.4` (°C între -50 și 50, COP între 0.5 și 15).",
+      "bad_cop_curve_dhw": "La *Avansat: pompa de căldură*, eficiența la apă caldă cere perechi ca `-10: 1.8, 0: 2.5, 10: 3.3` (°C între -50 și 50, COP între 0.5 și 15)."
     },
     "abort": {
       "single_instance_allowed": "Deja configurat."
@@ -126,22 +138,33 @@
       },
       "heat": {
         "title": "Gaz și pompă de căldură",
-        "description": "Costul unui kWh de căldură este **preț gaz / randament** pentru centrală și **preț energie electrică / COP** pentru pompa de căldură.\n\nPrețul gazului și randamentul trebuie să fie pe aceeași bază. Facturile din România folosesc puterea calorifică superioară (PCS), iar pe această bază o centrală în condensare ajunge la circa 90-97 % (randamentele peste 100 % sunt pe baza inferioară). Apa caldă la circa 70 °C aproape nu condensează, deci are propriul randament, mai mic.",
+        "description": "Cât costă un kWh de căldură: la centrală **prețul gazului / randament**, la pompa de căldură **prețul energiei electrice / eficiența ei (COP)**.\n\nPrețul gazului și randamentul trebuie să fie pe aceeași bază. Facturile din România folosesc puterea calorifică superioară (PCS); pe această bază o centrală în condensare ajunge la circa 90-97 % (valorile peste 100 % sunt pe baza inferioară). Apa caldă la circa 70 °C aproape nu condensează, deci are propriul randament, mai mic.",
         "data": {
           "gas_price": "Prețul gazului pe kWh",
           "gas_price_entity": "Senzor cu prețul gazului (opțional)",
           "boiler_efficiency_heating_pct": "Randamentul centralei, încălzire",
           "boiler_efficiency_dhw_pct": "Randamentul centralei, apă caldă",
-          "cop_curve_heating": "COP pompă de căldură, încălzire",
-          "cop_curve_dhw": "COP pompă de căldură, apă caldă",
-          "heat_pump_power_kw": "Puterea electrică a pompei de căldură în funcționare"
+          "heat_pump": "Avansat: pompa de căldură"
         },
         "data_description": {
           "gas_price": "Din factură, cu TVA, pe baza PCS.",
-          "gas_price_entity": "Dacă e setat, înlocuiește numărul de mai sus (de ex. un input_number actualizat la fiecare factură).",
-          "cop_curve_heating": "Perechi temperatură exterioară și COP, de ex. `-10: 2.2, 0: 3.2, 10: 4.4`. Între puncte e o linie dreaptă; în afara lor, cel mai apropiat punct.",
-          "cop_curve_dhw": "La fel pentru apa caldă, care cere apă mai fierbinte și are un COP mai mic.",
-          "heat_pump_power_kw": "Folosită pentru a ști cât din pompa de căldură acoperă surplusul când nu funcționează."
+          "gas_price_entity": "Dacă e setat, înlocuiește numărul de mai sus (de ex. un input_number actualizat la fiecare factură)."
+        },
+        "sections": {
+          "heat_pump": {
+            "name": "Avansat: pompa de căldură",
+            "description": "Lasă-le cum sunt dacă nu cunoști datele pompei tale de căldură.",
+            "data": {
+              "cop_curve_heating": "Eficiența după temperatura exterioară, încălzire",
+              "cop_curve_dhw": "Eficiența după temperatura exterioară, apă caldă",
+              "heat_pump_power_kw": "Consumul electric în funcționare"
+            },
+            "data_description": {
+              "cop_curve_heating": "Câți kWh de căldură face pompa din 1 kWh de energie electrică (COP-ul ei) la fiecare temperatură exterioară: `0: 3.2` înseamnă 3,2 la 0 °C. Scade când e frig. Valorile implicite se potrivesc unei pompe obișnuite cu încălzire în pardoseală. Cu un senzor de *COP măsurat*, aceasta arată doar cât de mult crește sau scade cu temperatura, deci valorile implicite sunt de obicei bune.",
+              "cop_curve_dhw": "La fel pentru prepararea apei calde, unde e mai mică pentru că apa trebuie să fie mai fierbinte.",
+              "heat_pump_power_kw": "Cam cât consumă pompa când încălzește, în kW. Folosit doar pentru a aprecia dacă surplusul solar o poate acoperi cât timp e oprită; când funcționează, senzorul *puterea pompei de căldură* dă valoarea reală."
+            }
+          }
         }
       },
       "sensors": {
@@ -186,7 +209,8 @@
       "no_prices": "Acest senzor nu are un atribut `prices` utilizabil.",
       "no_price": "Acest senzor nu are o valoare numerică.",
       "not_a_series": "Acest senzor are un singur preț, nu o serie. Pentru un tarif fix întoarce-te și alege **Senzori de preț**.",
-      "bad_curve": "Scrie perechi ca `-10: 2.2, 0: 3.2, 10: 4.4` (°C între -50 și 50, COP între 0.5 și 15)."
+      "bad_cop_curve_heating": "La *Avansat: pompa de căldură*, eficiența la încălzire cere perechi ca `-10: 2.2, 0: 3.2, 10: 4.4` (°C între -50 și 50, COP între 0.5 și 15).",
+      "bad_cop_curve_dhw": "La *Avansat: pompa de căldură*, eficiența la apă caldă cere perechi ca `-10: 1.8, 0: 2.5, 10: 3.3` (°C între -50 și 50, COP între 0.5 și 15)."
     }
   },
   "issues": {
