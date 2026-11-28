@@ -1,0 +1,13 @@
+# Roadmap
+
+Each step is a snapshot release tested on a real installation before the next.
+
+| Step | What | Status |
+|---|---|---|
+| 1 | **Cost of heat and plan, advice only:** both costs, recommended source, break-even, plan for today and tomorrow with weather and solar forecasts, example card | 0.1.0 |
+| 2 | **Acting:** an opt-in switch (off by default) that sets the heat source switch from the plan; a mode select (`auto` / force heat pump / force gas boiler); a manual flip holds for a while; respect the controller's own failover | next |
+| 3 | **Grid-loss failover:** grid lost longer than 5 min → gas, whatever the battery; back to the heat pump after 30 min of stable grid if it is the cheaper source (both delays configurable) | |
+| 4 | **Heat pump health:** backup heater on → COP 1; error codes → heat pump unavailable; no switching during defrost | |
+| 5 | **Hot-water boost:** gas makes hot water fast when the tank is low and in use, then hands back. Waits for the DHW 3-way valve; built and tested with simulated entities, off until then | |
+| 6 | **Learn the COP** from the heat pump's own history (heat out, electricity in, outdoor temperature) | |
+| 7 | **Pre-heating:** move heating to cheap hours within comfort limits | idea |

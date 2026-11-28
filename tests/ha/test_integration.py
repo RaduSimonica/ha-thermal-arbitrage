@@ -1,0 +1,219 @@
+"""The integration against a real Home Assistant test instance."""
+
+from datetime import timedelta
+
+import pytest
+from homeassistant.core import HomeAssistant
+from pytest_homeassistant_custom_component.common import async_fire_time_changed
+
+from .conftest import (
+    GRID,
+    HP_POWER,
+    NOW,
+    PLAN,
+    RECOMMENDED,
+    SWITCH,
+    fake_weather,
+    publish_series,
+    series,
+    set_outdoor,
+    set_power,
+    set_prices,
+    setup,
+    with_options,
+)
+
+
+def value(hass: HomeAssistant, entity: str) -> float:
+    return float(hass.states.get(entity).state)
+
+
+async def test_fixed_prices_choose_gas(hass: HomeAssistant, sensors_entry, freezer):
+    freezer.move_to(NOW)
+    set_prices(hass, 1.49, 0.59)
+    set_outdoor(hass, 5)
+    await setup(hass, sensors_entry)
+
+    state = hass.states.get(RECOMMENDED)
+    assert state.state == "gas_boiler" and state.attributes["reason"] == "cheaper"
+    assert value(hass, "sensor.heat_source_planner_gas_boiler_heat_cost") == pytest.approx(0.317 / 0.95, abs=1e-4)
+    assert value(hass, "sensor.heat_source_planner_heat_pump_heat_cost") == pytest.approx(1.49 / 3.8, abs=1e-4)
+    assert value(hass, "sensor.heat_source_planner_gas_boiler_dhw_cost") == pytest.approx(0.317 / 0.85, abs=1e-4)
+    assert value(hass, "sensor.heat_source_planner_cop_heating") == pytest.approx(3.8)
+    assert value(hass, "sensor.heat_source_planner_break_even_cop") == pytest.approx(1.49 / (0.317 / 0.95), abs=0.01)
+    cost = hass.states.get("sensor.heat_source_planner_gas_boiler_heat_cost")
+    assert cost.attributes["unit_of_measurement"] == "RON/kWh"
+    assert hass.states.get("binary_sensor.heat_source_planner_heat_pump_preferred").state == "off"
+
+
+async def test_plan_covers_the_rest_of_today_and_tomorrow(hass, sensors_entry, freezer):
+    freezer.move_to(NOW)
+    set_prices(hass)
+    set_outdoor(hass, 5)
+    await setup(hass, sensors_entry)
+    rows = hass.states.get(PLAN).attributes["plan"]
+    assert rows[0]["start"] == "2026-11-28T12:00:00+02:00"
+    assert rows[-1]["end"] == "2026-11-30T00:00:00+02:00"
+    assert len(rows) == 12 * 4 + 24 * 4
+    assert {r["source"] for r in rows} == {"gas_boiler"}
+    assert hass.states.get(PLAN).state == "0"  # no switches planned
+    assert hass.states.get(PLAN).attributes["unit"] == "RON/kWh"
+
+
+async def test_export_now_makes_the_heat_pump_win(hass, sensors_entry, freezer):
+    freezer.move_to(NOW)
+    set_prices(hass, 1.49, 0.59)
+    set_outdoor(hass, 5)
+    set_power(hass, GRID, -3000)  # exporting 3 kW
+    with_options(hass, sensors_entry, grid_power_entity=GRID)
+    await setup(hass, sensors_entry)
+    state = hass.states.get(RECOMMENDED)
+    assert state.state == "heat_pump" and state.attributes["reason"] == "solar_surplus"
+    assert value(hass, "sensor.heat_source_planner_surplus") == pytest.approx(3.0)
+    assert value(hass, "sensor.heat_source_planner_electricity_price") == pytest.approx(0.59)
+    # Only "now" sees the export; without a solar forecast the future has none.
+    rows = hass.states.get(PLAN).attributes["plan"]
+    assert rows[1]["surplus_kw"] == 0.0
+
+
+async def test_the_running_heat_pump_is_not_counted_against_itself(hass, sensors_entry, freezer):
+    freezer.move_to(NOW)
+    set_prices(hass, 1.49, 0.59)
+    set_outdoor(hass, 5)
+    set_power(hass, GRID, -500)  # exporting 0.5 kW while the pump draws 1.2 kW
+    set_power(hass, HP_POWER, 1200)
+    with_options(hass, sensors_entry, grid_power_entity=GRID, heat_pump_power_entity=HP_POWER)
+    await setup(hass, sensors_entry)
+    assert value(hass, "sensor.heat_source_planner_surplus") == pytest.approx(1.7)
+    assert value(hass, "sensor.heat_source_planner_electricity_price") == pytest.approx(0.59)  # fully covered
+
+
+async def test_flipped_grid_sensor(hass, sensors_entry, freezer):
+    freezer.move_to(NOW)
+    set_prices(hass)
+    set_outdoor(hass, 5)
+    set_power(hass, GRID, 2000)  # this sensor reports export as positive
+    with_options(hass, sensors_entry, grid_power_entity=GRID, grid_power_flip=True)
+    await setup(hass, sensors_entry)
+    assert value(hass, "sensor.heat_source_planner_surplus") == pytest.approx(2.0)
+
+
+async def test_switch_tells_what_runs_and_the_minimum_run_time_holds(hass, sensors_entry, freezer):
+    freezer.move_to(NOW)
+    set_prices(hass, 1.49, 0.59)
+    set_outdoor(hass, 5)
+    hass.states.async_set(SWITCH, "on")  # the heat pump, switched on just now
+    with_options(hass, sensors_entry, heat_source_switch=SWITCH)
+    await setup(hass, sensors_entry)
+    state = hass.states.get(RECOMMENDED)
+    assert state.attributes["running_now"] == "heat_pump"
+    assert state.state == "heat_pump" and state.attributes["reason"] == "min_run_time"
+    nxt = hass.states.get("sensor.heat_source_planner_next_change")
+    assert nxt.attributes["source"] == "gas_boiler"
+    # It started at 12:00:30 and must run 30 minutes: 12:30 is too early, 12:45 is the first chance.
+    assert nxt.state == "2026-11-28T10:45:00+00:00"
+    assert hass.states.get(PLAN).state == "1"
+
+
+async def test_switch_on_can_mean_the_gas_boiler(hass, sensors_entry, freezer):
+    freezer.move_to(NOW)
+    set_prices(hass)
+    set_outdoor(hass, 5)
+    hass.states.async_set(SWITCH, "on")
+    with_options(hass, sensors_entry, heat_source_switch=SWITCH, switch_on_means="gas_boiler")
+    await setup(hass, sensors_entry)
+    assert hass.states.get(RECOMMENDED).attributes["running_now"] == "gas_boiler"
+
+
+async def test_price_series_and_weather_forecast(hass, series_entry, freezer):
+    freezer.move_to(NOW)
+    rows = series(buy=1.3138, sell=0.9)
+    for row in rows[8:16]:  # 14:00-16:00 local: very cheap electricity
+        row["buy"] = 0.3
+    publish_series(hass, rows)
+    set_outdoor(hass, 5)
+    fake_weather(hass, {"2026-11-28T14:00:00+02:00": 12.0, "2026-11-28T15:00:00+02:00": 12.0})
+    with_options(hass, series_entry, weather_entity="weather.home")
+    await setup(hass, series_entry)
+
+    plan = hass.states.get(PLAN).attributes["plan"]
+    assert len(plan) == len(rows)
+    assert plan[0]["source"] == "gas_boiler"
+    by_start = {r["start"]: r for r in plan}
+    cheap = by_start["2026-11-28T14:00:00+02:00"]
+    assert cheap["source"] == "heat_pump" and cheap["outdoor_temp"] == 12.0
+    assert cheap["cop"] == pytest.approx(4.64)  # 12 °C on the default curve
+    # Without a forecast for the hour, the outdoor temperature of now is used.
+    assert by_start["2026-11-28T17:00:00+02:00"]["outdoor_temp"] == 5.0
+    # Back at 1.3138 the heat pump costs 0.346 against gas 0.334: only 3.5 % more, inside the
+    # 10 % margin, so it keeps running instead of switching back.
+    after = by_start["2026-11-28T16:00:00+02:00"]
+    assert after["source"] == "heat_pump" and after["reason"] == "margin"
+    assert hass.states.get(PLAN).state == "1"
+
+
+async def test_series_change_replans(hass, series_entry, freezer):
+    freezer.move_to(NOW)
+    publish_series(hass, series(buy=1.3138))
+    set_outdoor(hass, 5)
+    await setup(hass, series_entry)
+    assert hass.states.get(RECOMMENDED).state == "gas_boiler"
+    publish_series(hass, series(buy=0.5))
+    await hass.async_block_till_done()
+    assert hass.states.get(RECOMMENDED).state == "heat_pump"
+
+
+async def test_the_quarter_hour_tick_moves_the_plan(hass, sensors_entry, freezer):
+    freezer.move_to(NOW)
+    set_prices(hass)
+    set_outdoor(hass, 5)
+    await setup(hass, sensors_entry)
+    freezer.move_to("2026-11-28 12:15:03+02:00")
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    assert hass.states.get(PLAN).attributes["plan"][0]["start"] == "2026-11-28T12:15:00+02:00"
+
+
+async def test_no_temperature_means_no_recommendation(hass, sensors_entry, freezer):
+    freezer.move_to(NOW)
+    set_prices(hass)
+    await setup(hass, sensors_entry)  # no outdoor sensor value, no weather
+    state = hass.states.get(RECOMMENDED)
+    assert state.state == "unknown"
+    assert state.attributes["reason"] == "no_data"
+
+
+async def test_gas_price_sensor_replaces_the_number(hass, sensors_entry, freezer):
+    freezer.move_to(NOW)
+    set_prices(hass, 1.49, 0.59)
+    set_outdoor(hass, 5)
+    hass.states.async_set("input_number.gas", "0.6")
+    with_options(hass, sensors_entry, gas_price_entity="input_number.gas")
+    await setup(hass, sensors_entry)
+    assert value(hass, "sensor.heat_source_planner_gas_boiler_heat_cost") == pytest.approx(0.6 / 0.95, abs=1e-4)
+    assert hass.states.get(RECOMMENDED).state == "heat_pump"
+
+
+async def test_diagnostics(hass, sensors_entry, freezer):
+    from custom_components.heat_source_planner.diagnostics import async_get_config_entry_diagnostics
+
+    freezer.move_to(NOW)
+    set_prices(hass)
+    set_outdoor(hass, 5)
+    await setup(hass, sensors_entry)
+    diag = await async_get_config_entry_diagnostics(hass, sensors_entry)
+    assert diag["settings"]["gas_price"] == 0.317
+    assert diag["plan"]["intervals"] > 0
+    assert diag["inputs"]["outdoor_temperature"] == 5.0
+
+
+async def test_unload(hass, sensors_entry, freezer):
+    freezer.move_to(NOW)
+    set_prices(hass)
+    set_outdoor(hass, 5)
+    await setup(hass, sensors_entry)
+    assert await hass.config_entries.async_unload(sensors_entry.entry_id)
+    await hass.async_block_till_done()
+    freezer.tick(timedelta(minutes=15))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()

@@ -1,0 +1,51 @@
+name: Bug report
+description: Something does not work, or the decision looks wrong
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for testing. This integration is in beta, so reports are very welcome.
+        Please attach the **diagnostics file**: *Settings → Devices & services → Heat Source Planner → three dots → Download diagnostics*. It holds the settings, the inputs of the last decision and a summary of the prices, the weather forecast and the solar forecast. It has no passwords.
+  - type: input
+    id: version
+    attributes:
+      label: Integration version
+      description: Shown in HACS, e.g. 0.1.0
+    validations:
+      required: true
+  - type: input
+    id: ha
+    attributes:
+      label: Home Assistant version
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+      description: For a decision that looks wrong, say which interval or sensor, and what you thought it should be.
+    validations:
+      required: true
+  - type: textarea
+    id: setup
+    attributes:
+      label: Your setup
+      description: Heat pump and boiler models, price source (a price series or fixed prices), weather and solar forecast providers, and which sensors you picked (grid power, house load, battery).
+  - type: textarea
+    id: plan
+    attributes:
+      label: The plan sensor
+      description: For a plan problem, Developer tools → States → `sensor.heat_source_planner_plan`, then copy the attributes (it is long; the diagnostics file is enough for most reports).
+      render: yaml
+  - type: textarea
+    id: logs
+    attributes:
+      label: Log lines
+      description: Settings → System → Logs, search for `heat_source_planner`. Paste them here.
+      render: text
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: Diagnostics file
+      description: Drag the downloaded file here.
