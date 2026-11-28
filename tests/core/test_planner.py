@@ -16,9 +16,9 @@ from custom_components.heat_source_planner.planner import (
     Settings,
     beats,
     costs,
-    fill_battery,
     next_change,
     plan,
+    solar_surplus,
     surplus_share,
 )
 
@@ -154,6 +154,31 @@ def test_next_change_finds_the_first_other_source():
     assert next_change(steps, HEAT_PUMP) is steps[0]
 
 
-def test_the_battery_takes_the_excess_first():
-    assert fill_battery([1.0, 2.0, 3.0], 2.5) == [0.0, 0.5, 3.0]
-    assert fill_battery([1.0, -1.0], 0.0) == [1.0, 0.0]
+D1, D2 = T0.date(), (T0 + timedelta(days=1)).date()
+
+
+def test_without_a_battery_all_the_excess_is_surplus():
+    out, _ = solar_surplus([1.0, -2.0, 3.0], [D1] * 3)
+    assert out == [1.0, 0.0, 3.0]
+
+
+def test_on_a_day_the_battery_fills_anyway_all_the_excess_counts():
+    # 4 kWh of room, 6 kWh of excess: it fills, so the sun before it was full counts too.
+    out, full = solar_surplus([2.0, 2.0, 2.0], [D1] * 3, capacity_kwh=10, start_kwh=6)
+    assert full == {D1}
+    assert out == [2.0, 2.0, 2.0]
+
+
+def test_on_a_day_the_battery_does_not_fill_only_the_overflow_counts():
+    out, full = solar_surplus([2.0, 2.0], [D1] * 2, capacity_kwh=10, start_kwh=1)
+    assert full == set() and out == [0.0, 0.0]
+
+
+def test_the_night_empties_the_battery_down_to_the_reserve_only():
+    # Full today; 20 kWh used overnight, but the reserve keeps 2.5 kWh: 7.5 kWh of room tomorrow.
+    net = [1.0, -20.0, 5.0, 3.0]
+    out, full = solar_surplus(net, [D1, D1, D2, D2], capacity_kwh=10, start_kwh=9.5, reserve_kwh=2.5)
+    assert full == {D1, D2}  # 8 kWh of excess tomorrow fill the 7.5 kWh of room
+    assert out == [1.0, 0.0, 5.0, 3.0]
+    out, full = solar_surplus(net, [D1, D1, D2, D2], capacity_kwh=10, start_kwh=9.5, reserve_kwh=0)
+    assert full == {D1} and out[2:] == [0.0, 0.0]  # 10 kWh of room tomorrow: not filled

@@ -22,6 +22,8 @@ from homeassistant.helpers.selector import (
 
 from .const import (
     CONF_BATTERY_CAPACITY,
+    CONF_BATTERY_POWER_ENTITY,
+    CONF_BATTERY_RESERVE,
     CONF_BATTERY_SOC_ENTITY,
     CONF_BUY_ENTITY,
     CONF_COP_DHW,
@@ -119,6 +121,8 @@ def sensors_schema() -> dict:
         vol.Optional(CONF_HOUSE_ENTITY): _NUMERIC,
         vol.Optional(CONF_BATTERY_SOC_ENTITY): _NUMERIC,
         vol.Optional(CONF_BATTERY_CAPACITY): _num(0.1, 1000, 0.1, "kWh"),
+        vol.Optional(CONF_BATTERY_RESERVE): _num(0, 100, 1, "%"),
+        vol.Optional(CONF_BATTERY_POWER_ENTITY): _NUMERIC,
     }
 
 

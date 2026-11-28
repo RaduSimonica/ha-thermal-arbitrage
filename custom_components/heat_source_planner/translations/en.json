@@ -73,16 +73,20 @@
           "heat_pump_power_entity": "Heat pump power",
           "house_power_entity": "House power (the whole house)",
           "battery_soc_entity": "Battery state of charge",
-          "battery_capacity_kwh": "Battery capacity"
+          "battery_capacity_kwh": "Battery capacity",
+          "battery_reserve_pct": "Battery reserve",
+          "battery_power_entity": "Battery power"
         },
         "data_description": {
           "heat_source_switch": "Read only: tells which source runs now and since when. This version never switches it.",
           "cop_heating_entity": "A sensor with the heat pump's COP, best one that is always available (e.g. today's COP). It sets the COP now, and the curve is scaled to it for the coming hours.",
           "cop_dhw_entity": "The same for hot water.",
           "grid_power_entity": "Positive when importing, negative when exporting. Export is the surplus.",
-          "heat_pump_power_entity": "So that the heat pump's own power is not counted against it.",
-          "house_power_entity": "Learned from its history (it needs long-term statistics) to forecast the surplus with the solar forecast from the Energy dashboard.",
-          "battery_soc_entity": "With the capacity, the forecast lets the battery take the surplus first until it is full."
+          "heat_pump_power_entity": "So that the heat pump's own power is not counted against it, now and in the house's learned load.",
+          "house_power_entity": "Learned from its history (it needs long-term statistics), minus the heat pump, to forecast the surplus with the solar forecast from the Energy dashboard.",
+          "battery_soc_entity": "With the capacity, the forecast follows the battery: on a day it fills anyway, sun the heat pump uses would only have been exported later, so it counts as surplus; on a day it does not fill, the sun is kept for the evening.",
+          "battery_reserve_pct": "The level the battery does not discharge below.",
+          "battery_power_entity": "Positive while charging. Charging counts as surplus now on a day the battery fills anyway."
         }
       }
     },
@@ -182,16 +186,20 @@
           "heat_pump_power_entity": "Heat pump power",
           "house_power_entity": "House power (the whole house)",
           "battery_soc_entity": "Battery state of charge",
-          "battery_capacity_kwh": "Battery capacity"
+          "battery_capacity_kwh": "Battery capacity",
+          "battery_reserve_pct": "Battery reserve",
+          "battery_power_entity": "Battery power"
         },
         "data_description": {
           "heat_source_switch": "Read only: tells which source runs now and since when. This version never switches it.",
           "cop_heating_entity": "A sensor with the heat pump's COP, best one that is always available (e.g. today's COP). It sets the COP now, and the curve is scaled to it for the coming hours.",
           "cop_dhw_entity": "The same for hot water.",
           "grid_power_entity": "Positive when importing, negative when exporting. Export is the surplus.",
-          "heat_pump_power_entity": "So that the heat pump's own power is not counted against it.",
-          "house_power_entity": "Learned from its history (it needs long-term statistics) to forecast the surplus with the solar forecast from the Energy dashboard.",
-          "battery_soc_entity": "With the capacity, the forecast lets the battery take the surplus first until it is full."
+          "heat_pump_power_entity": "So that the heat pump's own power is not counted against it, now and in the house's learned load.",
+          "house_power_entity": "Learned from its history (it needs long-term statistics), minus the heat pump, to forecast the surplus with the solar forecast from the Energy dashboard.",
+          "battery_soc_entity": "With the capacity, the forecast follows the battery: on a day it fills anyway, sun the heat pump uses would only have been exported later, so it counts as surplus; on a day it does not fill, the sun is kept for the evening.",
+          "battery_reserve_pct": "The level the battery does not discharge below.",
+          "battery_power_entity": "Positive while charging. Charging counts as surplus now on a day the battery fills anyway."
         }
       },
       "behaviour": {

@@ -37,6 +37,8 @@ CONF_HEAT_PUMP_POWER_ENTITY = "heat_pump_power_entity"
 CONF_HOUSE_ENTITY = "house_power_entity"  # learned for the surplus forecast
 CONF_BATTERY_SOC_ENTITY = "battery_soc_entity"
 CONF_BATTERY_CAPACITY = "battery_capacity_kwh"
+CONF_BATTERY_RESERVE = "battery_reserve_pct"  # the battery does not discharge below this
+CONF_BATTERY_POWER_ENTITY = "battery_power_entity"  # positive = charging
 CONF_COP_HEATING_ENTITY = "cop_heating_entity"  # a measured COP, fits the curve to the heat pump
 CONF_COP_DHW_ENTITY = "cop_dhw_entity"
 SENSOR_KEYS = (
@@ -48,6 +50,8 @@ SENSOR_KEYS = (
     CONF_HOUSE_ENTITY,
     CONF_BATTERY_SOC_ENTITY,
     CONF_BATTERY_CAPACITY,
+    CONF_BATTERY_RESERVE,
+    CONF_BATTERY_POWER_ENTITY,
     CONF_COP_HEATING_ENTITY,
     CONF_COP_DHW_ENTITY,
 )

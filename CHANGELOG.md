@@ -2,6 +2,17 @@
 
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.2.0-snapshot.3] - 2026-11-28
+
+### Added
+- **Battery reserve** and **battery power** settings (Sensors page).
+
+### Changed
+- **Sun going into the battery counts as surplus on a day the battery fills anyway**: it would only have been exported later, so it is worth the sell price, not the buy price. The forecast follows the battery through the day (and the night, down to the reserve) to tell. On a day it does not fill, the sun is kept for the evening as before. Now: the battery's charging power counts as surplus on such a day.
+
+### Fixed
+- The learned house load included the heat pump, so the forecast surplus was too low (on the first cold days the heat pump was half of the house's use). It is now the house minus the heat pump power sensor.
+
 ## [0.2.0-snapshot.2] - 2026-11-28
 
 ### Changed

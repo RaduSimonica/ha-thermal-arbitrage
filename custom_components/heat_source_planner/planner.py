@@ -17,7 +17,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 
 from .const import GAS_BOILER, HEAT_PUMP
 from .cop import CopCurve
@@ -199,11 +199,35 @@ def next_change(steps: Sequence[Step], current: str | None) -> Step | None:
     return None
 
 
-def fill_battery(excess_kwh: Sequence[float], room_kwh: float) -> list[float]:
-    """What reaches the grid when the battery takes the excess first, until it is full."""
-    out = []
-    for kwh in excess_kwh:
-        take = min(max(kwh, 0.0), max(room_kwh, 0.0))
-        room_kwh -= take
-        out.append(max(kwh, 0.0) - take)
-    return out
+def solar_surplus(
+    net_kwh: Sequence[float],
+    days: Sequence[date],
+    capacity_kwh: float | None = None,
+    start_kwh: float = 0.0,
+    reserve_kwh: float = 0.0,
+) -> tuple[list[float], set[date]]:
+    """Sun the heat pump can use at the sell price, per interval (kWh), and the days the battery fills.
+
+    ``net_kwh`` is the expected solar minus the house's load without the heat pump. Without a
+    battery every positive net counts. With one, the battery is followed through the intervals
+    (charged by the excess, emptied by the deficit down to the reserve). On a day it fills
+    anyway, all the excess counts: sun the heat pump takes would otherwise only be exported
+    later that day. On a day it does not fill, the excess saves buying tonight, so it does not.
+    """
+    if not capacity_kwh:
+        return [max(n, 0.0) for n in net_kwh], set(days)
+    energy = min(max(start_kwh, 0.0), capacity_kwh)
+    full_days: set[date] = set()
+    overflow = []
+    for net, day in zip(net_kwh, days):
+        if net > 0:
+            charge = min(net, capacity_kwh - energy)
+            energy += charge
+            overflow.append(net - charge)
+            if energy >= capacity_kwh - 1e-6:
+                full_days.add(day)
+        else:
+            energy = max(energy + net, min(reserve_kwh, energy))
+            overflow.append(0.0)
+    out = [max(n, 0.0) if d in full_days else o for n, d, o in zip(net_kwh, days, overflow)]
+    return out, full_days
