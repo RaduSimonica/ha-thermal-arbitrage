@@ -105,7 +105,7 @@ async def test_options_pages_save_only_at_the_end(hass, sensors_entry):
     result = await hass.config_entries.options.async_configure(
         flow["flow_id"],
         {"min_run_heat_pump_min": 45, "min_run_gas_boiler_min": 20, "margin_pct": 5, "margin_abs": 0.01,
-         "manual_hold_hours": 3},
+         "manual_hold_hours": 3, "grid_lost_minutes": 5, "grid_back_minutes": 30, "grid_overrides": False},
     )
     result = await hass.config_entries.options.async_configure(flow["flow_id"], {"next_step_id": "finish"})
     assert result["type"] is FlowResultType.CREATE_ENTRY
@@ -114,6 +114,7 @@ async def test_options_pages_save_only_at_the_end(hass, sensors_entry):
     assert OUTDOOR not in opts.values()  # emptied on the sensors page: cleared
     assert opts["min_run_heat_pump_min"] == 45
     assert opts["manual_hold_hours"] == 3
+    assert opts["grid_overrides"] is False
 
 
 async def test_options_can_switch_to_a_series(hass, sensors_entry):

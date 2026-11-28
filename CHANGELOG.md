@@ -2,21 +2,22 @@
 
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/).
 
-## [0.3.0-snapshot.2] - 2026-11-28
-
-### Changed
-- The controller sensor is now called *Controller running on its own*, and its text says what it is: on while the heating controller runs by itself (e.g. after losing contact with Home Assistant, until it hands control back).
-
-### Fixed
-- A heat source change the integration made itself could be taken for a manual one (and start a 2 h wait) when the device confirmed it late, after Home Assistant had dropped the command's context (ESPHome on weak Wi-Fi). A change to exactly the state just requested, within 60 s, now counts as the integration's own.
-
-## [0.3.0-snapshot.1] - 2026-11-28
+## [0.4.0-snapshot.1] - 2026-11-28
 
 ### Added
-- **Acting.** `switch.heat_source_planner_control` (off by default) lets the integration set the heat source switch from the plan; `select.heat_source_planner_mode` follows the plan (`auto`) or forces a source. Both survive restarts.
-- **A manual change wins:** a flip by anyone else starts a wait (2 h by default, *Behaviour*), then the plan takes over again; choosing a mode ends it.
-- **The controller wins when it runs on its own:** optional *Controller running on its own* sensor (for example the controller's failover after losing contact with Home Assistant); while it is on, the switch is left alone.
-- `sensor.heat_source_planner_control_state` (what it does now, the last action), and the last 20 actions in the diagnostics.
+- **Grid-loss failover** (while *Control* is on): with a *Grid connection* sensor set (and the state that means connected, default `grid`), the integration switches to gas when the grid has been gone for 5 minutes, whatever the plan or the battery. Gas stays until the grid has been stable for 30 minutes (a drop restarts the wait); then the plan decides again. Both delays on the *Behaviour* page; it wakes up at those moments, not at the next quarter hour.
+- *Behaviour → A lost grid beats a manual change and a forced heat pump* (on by default).
+- Control state `grid_lost`, with `grid_lost_since` and `grid_back_since`; grid events in the action log and the diagnostics.
+
+## [0.3.0] - 2026-11-28
+
+The integration can now set the heat source itself, but only after you turn on its *Control* switch (off by default).
+
+### Added
+- **Acting.** `switch.heat_source_planner_control` (off by default) lets the integration set the heat source switch from the plan; `select.heat_source_planner_mode` follows the plan (`auto`) or forces a source. Both survive restarts. It never touches the heat demand.
+- **A manual change wins:** a flip by anyone else starts a wait (2 h by default, *Behaviour*), then the plan takes over again; choosing a mode ends it. The integration's own changes are told apart from manual ones, also when the device confirms them late.
+- **The controller wins when it runs on its own:** optional *Controller running on its own* sensor (for example the controller's failover after losing contact with Home Assistant); while it is on, the switch is left alone. No recommendation, no change.
+- `sensor.heat_source_planner_control_state` (what it does now, the last action, `hold_until`), and the last 20 actions in the diagnostics.
 
 ## [0.2.0] - 2026-11-28
 

@@ -35,8 +35,13 @@ from .const import (
     CONF_FAILOVER_ENTITY,
     CONF_GAS_PRICE,
     CONF_GAS_PRICE_ENTITY,
+    CONF_GRID_BACK_MIN,
+    CONF_GRID_CONNECTED_STATE,
     CONF_GRID_ENTITY,
     CONF_GRID_FLIP,
+    CONF_GRID_LOST_MIN,
+    CONF_GRID_OVERRIDES,
+    CONF_GRID_STATE_ENTITY,
     CONF_HEAT_PUMP_KW,
     CONF_HEAT_PUMP_POWER_ENTITY,
     CONF_HOLD_HOURS,
@@ -113,7 +118,13 @@ def sensors_schema() -> dict:
         vol.Required(CONF_SWITCH_ON): SelectSelector(
             SelectSelectorConfig(options=list(SOURCES), translation_key="source")
         ),
-        vol.Optional(CONF_FAILOVER_ENTITY): EntitySelector(EntitySelectorConfig(domain=["binary_sensor", "input_boolean"])),
+        vol.Optional(CONF_FAILOVER_ENTITY): EntitySelector(
+            EntitySelectorConfig(domain=["binary_sensor", "input_boolean"])
+        ),
+        vol.Optional(CONF_GRID_STATE_ENTITY): EntitySelector(
+            EntitySelectorConfig(domain=["sensor", "binary_sensor", "input_boolean", "input_select"])
+        ),
+        vol.Optional(CONF_GRID_CONNECTED_STATE): TextSelector(),
         vol.Optional(CONF_OUTDOOR_ENTITY): _NUMERIC,
         vol.Optional(CONF_WEATHER_ENTITY): EntitySelector(EntitySelectorConfig(domain="weather")),
         vol.Optional(CONF_COP_HEATING_ENTITY): _NUMERIC,
@@ -136,6 +147,9 @@ def behaviour_schema() -> dict:
         vol.Required(CONF_MARGIN_PCT): _num(0, 100, 0.5, "%"),
         vol.Required(CONF_MARGIN_ABS): _num(0, 10, "any"),
         vol.Required(CONF_HOLD_HOURS): _num(0, 48, 0.25, "h"),
+        vol.Required(CONF_GRID_LOST_MIN): _num(0, 240, 1, "min"),
+        vol.Required(CONF_GRID_BACK_MIN): _num(0, 720, 1, "min"),
+        vol.Optional(CONF_GRID_OVERRIDES): BooleanSelector(),
     }
 
 
@@ -335,7 +349,7 @@ class HeatSourceOptionsFlow(OptionsFlow):
     async def async_step_sensors(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         schema = sensors_schema()
         if user_input is not None:
-            self._options = _clear_emptied(self._options, user_input, SENSOR_KEYS + (CONF_GRID_FLIP,))
+            self._options = _clear_emptied(self._options, user_input, SENSOR_KEYS + (CONF_GRID_FLIP, CONF_GRID_CONNECTED_STATE))
             return await self.async_step_init()
         return self.async_show_form(
             step_id="sensors",

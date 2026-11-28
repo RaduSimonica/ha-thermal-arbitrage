@@ -65,6 +65,8 @@
           "heat_source_switch": "Comutatorul sursei de căldură",
           "switch_on_means": "Când comutatorul e pornit, sursa este",
           "failover_entity": "Controllerul funcționează singur",
+          "grid_state_entity": "Conexiunea la rețea",
+          "grid_connected_state": "Conectat când starea e",
           "outdoor_temperature_entity": "Temperatura exterioară",
           "weather_entity": "Vremea (prognoză orară)",
           "cop_heating_entity": "COP măsurat, încălzire",
@@ -80,6 +82,8 @@
         },
         "data_description": {
           "heat_source_switch": "Arată ce sursă funcționează acum și de când. Integrarea îl comută doar cât timp comutatorul ei *Control* e pornit.",
+          "grid_state_entity": "Un senzor care arată dacă rețeaua e prezentă (de ex. intrarea AC activă a invertorului). Când rețeaua lipsește o vreme și *Control* e pornit, integrarea trece pe gaz.",
+          "grid_connected_state": "Starea senzorului care înseamnă conectat, de ex. `grid`; `on` pentru un senzor binar.",
           "failover_entity": "Un senzor pornit cât timp controllerul de încălzire funcționează singur (de exemplu după ce a pierdut legătura cu Home Assistant, până predă controlul înapoi). Între timp integrarea nu atinge comutatorul sursei de căldură.",
           "cop_heating_entity": "Un senzor cu COP-ul pompei de căldură, ideal unul mereu disponibil (de ex. COP-ul de azi). Dă COP-ul de acum, iar curba e scalată după el pentru orele următoare.",
           "cop_dhw_entity": "La fel pentru apa caldă.",
@@ -180,6 +184,8 @@
           "heat_source_switch": "Comutatorul sursei de căldură",
           "switch_on_means": "Când comutatorul e pornit, sursa este",
           "failover_entity": "Controllerul funcționează singur",
+          "grid_state_entity": "Conexiunea la rețea",
+          "grid_connected_state": "Conectat când starea e",
           "outdoor_temperature_entity": "Temperatura exterioară",
           "weather_entity": "Vremea (prognoză orară)",
           "cop_heating_entity": "COP măsurat, încălzire",
@@ -195,6 +201,8 @@
         },
         "data_description": {
           "heat_source_switch": "Arată ce sursă funcționează acum și de când. Integrarea îl comută doar cât timp comutatorul ei *Control* e pornit.",
+          "grid_state_entity": "Un senzor care arată dacă rețeaua e prezentă (de ex. intrarea AC activă a invertorului). Când rețeaua lipsește o vreme și *Control* e pornit, integrarea trece pe gaz.",
+          "grid_connected_state": "Starea senzorului care înseamnă conectat, de ex. `grid`; `on` pentru un senzor binar.",
           "failover_entity": "Un senzor pornit cât timp controllerul de încălzire funcționează singur (de exemplu după ce a pierdut legătura cu Home Assistant, până predă controlul înapoi). Între timp integrarea nu atinge comutatorul sursei de căldură.",
           "cop_heating_entity": "Un senzor cu COP-ul pompei de căldură, ideal unul mereu disponibil (de ex. COP-ul de azi). Dă COP-ul de acum, iar curba e scalată după el pentru orele următoare.",
           "cop_dhw_entity": "La fel pentru apa caldă.",
@@ -214,10 +222,16 @@
           "min_run_gas_boiler_min": "Timp minim de funcționare, centrală pe gaz",
           "margin_pct": "Comută doar dacă e mai ieftină cu cel puțin",
           "margin_abs": "și cu cel puțin (pe kWh de căldură)",
-          "manual_hold_hours": "După o schimbare manuală, așteaptă"
+          "manual_hold_hours": "După o schimbare manuală, așteaptă",
+          "grid_lost_minutes": "Rețea lipsă timp de, apoi gaz",
+          "grid_back_minutes": "Rețea stabilă timp de, apoi înapoi la plan",
+          "grid_overrides": "Lipsa rețelei are prioritate față de o schimbare manuală și de pompa forțată"
         },
         "data_description": {
-          "manual_hold_hours": "Când tu (sau altceva) comuți sursa de căldură cât timp *Control* e pornit, integrarea nu o atinge atâta timp, apoi urmează din nou planul. Alegerea unui mod oprește așteptarea. 0 = fără așteptare."
+          "manual_hold_hours": "Când tu (sau altceva) comuți sursa de căldură cât timp *Control* e pornit, integrarea nu o atinge atâta timp, apoi urmează din nou planul. Alegerea unui mod oprește așteptarea. 0 = fără așteptare.",
+          "grid_lost_minutes": "Întreruperile scurte nu contează. Funcționează doar cât timp *Control* e pornit și e setat un senzor de conexiune la rețea.",
+          "grid_back_minutes": "Gazul rămâne până când rețeaua a revenit atâta timp fără întrerupere; apoi decide planul, deci pompa revine doar dacă e sursa mai ieftină.",
+          "grid_overrides": "Pornit: fără rețea e gaz, chiar și după o schimbare manuală sau cu modul pe Pompă de căldură, ca pompa să nu golească bateria. Oprit: acestea au prioritate, iar lipsa rețelei trece doar peste plan."
         }
       }
     },
@@ -313,7 +327,8 @@
           "manual_hold": "Așteaptă după o schimbare manuală",
           "failover": "Controllerul funcționează singur",
           "no_data": "Nicio recomandare",
-          "no_switch": "Fără comutator de sursă"
+          "no_switch": "Fără comutator de sursă",
+          "grid_lost": "Fără rețea: gaz"
         }
       }
     },

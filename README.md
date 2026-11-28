@@ -7,7 +7,7 @@ Heat with the heat pump or with the gas boiler, whichever gives the cheaper kWh 
 - **Solar surplus:** energy that would go to the grid is priced at the sell price, so the heat pump runs on the sun when that pays.
 - **A plan you can chart:** one row per interval for the rest of today and tomorrow, using the hourly weather forecast, the solar forecast from the Energy dashboard and the house's usual load. It keeps minimum run times and a margin, so it does not flap.
 
-> **Beta.** Out of the box it only advises: it recommends a source and shows a plan. It sets your heat source switch only after you turn on its *Control* switch (see [Acting](#acting)). A grid-loss failover and a hot-water boost come later (see the [roadmap](ROADMAP.md)). Please report what you find in the [issues](https://github.com/RaduSimonica/ha-thermal-arbitrage/issues) and attach the diagnostics file (*Settings → Devices & services → Heat Source Planner → three dots → Download diagnostics*).
+> **Beta.** Out of the box it only advises: it recommends a source and shows a plan. It sets your heat source switch only after you turn on its *Control* switch (see [Acting](#acting)), and then also goes to gas when the grid is lost. A hot-water boost comes later (see the [roadmap](ROADMAP.md)). Please report what you find in the [issues](https://github.com/RaduSimonica/ha-thermal-arbitrage/issues) and attach the diagnostics file (*Settings → Devices & services → Heat Source Planner → three dots → Download diagnostics*).
 
 ## Known limitations
 
@@ -38,6 +38,7 @@ HACS → Custom repositories → add this repository as *Integration* → instal
 | Sensor | What it is for |
 |---|---|
 | Heat source switch, and what its *on* means | what runs and since when; the switch the integration sets when *Control* is on |
+| Grid connection, and the state that means connected | gas when the grid is lost (default connected state `grid`; `on` for a binary sensor) |
 | Controller running on its own | a sensor that is on while the heating controller runs by itself (e.g. after losing contact with Home Assistant, until it hands control back); meanwhile the integration leaves the switch alone |
 | Outdoor temperature, weather entity | the COP from the curve; the hourly forecast for the coming hours |
 | Measured COP, space heating and hot water | sets the COP now and scales the curve to it |
@@ -47,7 +48,7 @@ HACS → Custom repositories → add this repository as *Integration* → instal
 | Battery state of charge, capacity and reserve | whether the battery fills today (and tomorrow) anyway |
 | Battery power (positive = charging) | charging counts as surplus now on a day the battery fills |
 
-Everything can be changed later under *Configure*, which also has **Behaviour**: minimum run times (30 min heat pump, 15 min gas), the margin (switch only when the other source is cheaper by at least 10 % **and** 0.02 per kWh of heat), and how long to wait after a manual change (2 h).
+Everything can be changed later under *Configure*, which also has **Behaviour**: minimum run times (30 min heat pump, 15 min gas), the margin (switch only when the other source is cheaper by at least 10 % **and** 0.02 per kWh of heat), how long to wait after a manual change (2 h), and the grid-loss failover: gas after 5 min without the grid, back to the plan after 30 min of stable grid, and whether a lost grid beats a manual change and a forced heat pump (on).
 
 ## How it decides
 
@@ -68,7 +69,8 @@ The integration sets the heat source switch only while **`switch.heat_source_pla
 - **A manual change wins.** When you, or anything else, flip the heat source switch while *Control* is on, the integration leaves it alone for 2 hours (*Behaviour*), then follows the plan again. Choosing a mode ends the wait early. Its own changes are told apart from yours.
 - **The controller wins when it runs on its own.** While the *Controller running on its own* sensor is on (for example while the controller hands control back after losing contact with Home Assistant), the switch is left alone. While contact is lost the switch is unavailable anyway: the state is `no_switch`.
 - **No data, no change.** Without a recommendation (no price, no COP) it does nothing.
-- **`sensor.heat_source_planner_control_state`** says what it does: `off`, `following_plan`, `forced`, `manual_hold` (with `hold_until`), `failover`, `no_data`, `no_switch`; with `last_action` and when. The diagnostics file has the last 20 actions.
+- **Grid lost → gas.** With a *Grid connection* sensor set: when the grid has been gone for 5 minutes it switches to gas, whatever the plan or the battery level. Short drops do not count. Gas stays until the grid has been back for 30 minutes without a drop; then the plan decides, so the heat pump returns only if it is the cheaper source. By default this also beats a manual change and the mode *Heat pump* (*Behaviour*, so the heat pump does not empty the battery); the controller running on its own still wins. An unavailable grid sensor is not taken for a lost grid.
+- **`sensor.heat_source_planner_control_state`** says what it does: `off`, `following_plan`, `forced`, `manual_hold` (with `hold_until`), `failover`, `grid_lost` (with `grid_lost_since`, `grid_back_since`), `no_data`, `no_switch`; with `last_action` and when. The diagnostics file has the last 20 actions.
 
 ## Entities
 

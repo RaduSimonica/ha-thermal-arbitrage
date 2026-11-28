@@ -187,6 +187,8 @@ class ControlStateSensor(HeatSourceEntity, SensorEntity):
         return {
             "mode": c.mode,
             "hold_until": _local(c.hold_until) if c.hold_until else None,
+            "grid_lost_since": _local(c.grid.lost_since) if c.grid.lost_since else None,
+            "grid_back_since": _local(c.grid.back_since) if c.grid.back_since else None,
             "last_action": f"{last['action']}: {last['source']}" if last else None,
             "last_action_at": dt_util.as_local(dt_util.parse_datetime(last["at"])).isoformat() if last else None,
         }

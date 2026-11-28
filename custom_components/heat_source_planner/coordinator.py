@@ -13,7 +13,11 @@ from typing import Any
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import Context, Event, EventStateChangedData, HomeAssistant, State, callback
 from homeassistant.helpers import issue_registry as ir
-from homeassistant.helpers.event import async_track_state_change_event, async_track_utc_time_change
+from homeassistant.helpers.event import (
+    async_track_point_in_utc_time,
+    async_track_state_change_event,
+    async_track_utc_time_change,
+)
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 from homeassistant.util import dt as dt_util
 
@@ -28,8 +32,13 @@ from .const import (
     CONF_COP_HEATING_ENTITY,
     CONF_FAILOVER_ENTITY,
     CONF_GAS_PRICE_ENTITY,
+    CONF_GRID_BACK_MIN,
+    CONF_GRID_CONNECTED_STATE,
     CONF_GRID_ENTITY,
     CONF_GRID_FLIP,
+    CONF_GRID_LOST_MIN,
+    CONF_GRID_OVERRIDES,
+    CONF_GRID_STATE_ENTITY,
     CONF_HEAT_PUMP_KW,
     CONF_HEAT_PUMP_POWER_ENTITY,
     CONF_HOLD_HOURS,
@@ -49,7 +58,7 @@ from .const import (
     MISSING_PRICE,
     SOURCE_SENSORS,
 )
-from .control import MODE_AUTO, STATE_OFF, Decision, decide
+from .control import MODE_AUTO, STATE_OFF, Decision, GridWatch, decide
 from .cop import CopModel, usable
 from .forecast import KEEP_DAYS, POWER_UNITS, LoadProfile, parse_hourly, temperature_at
 from .planner import REASON_NO_DATA, RUNNING_KW, Interval, Settings, Step, next_change, plan, solar_surplus
@@ -114,6 +123,8 @@ class HeatSourceCoordinator(DataUpdateCoordinator[PlanData]):
         self._own_contexts: deque[str] = deque(maxlen=20)
         self._requested: tuple[str, datetime] | None = None  # switch state we asked for, and when
         self._act_lock = asyncio.Lock()
+        self.grid = GridWatch()
+        self._grid_wakeup: Callable[[], None] | None = None
         self._control_listeners: list[Callable[[], None]] = []
 
     def _opt(self, key: str) -> Any:
@@ -143,6 +154,7 @@ class HeatSourceCoordinator(DataUpdateCoordinator[PlanData]):
                 self._opt(CONF_GAS_PRICE_ENTITY),
                 self._opt(CONF_SWITCH),
                 self._opt(CONF_FAILOVER_ENTITY),
+                self._opt(CONF_GRID_STATE_ENTITY),
             ) if e
         ]
         if watched:
@@ -156,6 +168,7 @@ class HeatSourceCoordinator(DataUpdateCoordinator[PlanData]):
             async_track_utc_time_change(self.hass, self._hourly, minute=5, second=30)
         )
         self.config_entry.async_on_unload(self.async_add_listener(self._updated))
+        self.config_entry.async_on_unload(self._cancel_grid_wakeup)
         self.has_solar_forecast = await solar.has_forecast(self.hass)
         await self.async_refresh()
         self.config_entry.async_create_background_task(self.hass, self._refresh_forecasts(), f"{DOMAIN} forecasts")
@@ -226,9 +239,16 @@ class HeatSourceCoordinator(DataUpdateCoordinator[PlanData]):
             planned = step.source if step is not None and step.reason != REASON_NO_DATA else None
             failover = self._is_on(self._opt(CONF_FAILOVER_ENTITY))
             current, _ = self._current_source()
+            lost_after, back_after = self._grid_delays()
+            was_lost = self.grid.active
+            grid_lost = self.grid.update(self._grid_connected(), now, lost_after, back_after)
+            if grid_lost != was_lost:
+                self._log("grid_lost" if grid_lost else "grid_back", None, now)
+            self._schedule_grid_wakeup(lost_after, back_after)
             decision = decide(
                 enabled=self.control_enabled, mode=self.mode, planned=planned, current=current,
-                failover=failover, hold_until=self.hold_until, now=now,
+                failover=failover, hold_until=self.hold_until, now=now, grid_lost=grid_lost,
+                grid_overrides=bool(settings.get(self.options, CONF_GRID_OVERRIDES)),
             )
             if decision.target is not None:
                 entity = self._opt(CONF_SWITCH)
@@ -247,9 +267,42 @@ class HeatSourceCoordinator(DataUpdateCoordinator[PlanData]):
                 else:
                     reason = step.reason if decision.state != "forced" and step else decision.state
                     self._log("switched", decision.target, now, reason)
-            if decision != self.decision or decision.target is not None:
+            if decision != self.decision or decision.target is not None or grid_lost != was_lost:
                 self.decision = decision
                 self._control_changed()
+
+    def _grid_connected(self) -> bool | None:
+        state = self.hass.states.get(self._opt(CONF_GRID_STATE_ENTITY) or "")
+        if state is None or state.state in UNAVAILABLE:
+            return None
+        wanted = str(settings.get(self.options, CONF_GRID_CONNECTED_STATE) or "").strip().lower()
+        return state.state.strip().lower() == wanted
+
+    def _grid_delays(self) -> tuple[timedelta, timedelta]:
+        return (
+            timedelta(minutes=float(settings.get(self.options, CONF_GRID_LOST_MIN))),
+            timedelta(minutes=float(settings.get(self.options, CONF_GRID_BACK_MIN))),
+        )
+
+    @callback
+    def _cancel_grid_wakeup(self) -> None:
+        if self._grid_wakeup is not None:
+            self._grid_wakeup()
+            self._grid_wakeup = None
+
+    @callback
+    def _schedule_grid_wakeup(self, lost_after: timedelta, back_after: timedelta) -> None:
+        self._cancel_grid_wakeup()
+        deadline = self.grid.next_deadline(lost_after, back_after)
+        if deadline is not None:
+            self._grid_wakeup = async_track_point_in_utc_time(
+                self.hass, self._grid_due, deadline + timedelta(seconds=1)
+            )
+
+    @callback
+    def _grid_due(self, _now: datetime) -> None:
+        self._grid_wakeup = None
+        self.hass.async_create_task(self.async_act())
 
     def _is_on(self, entity_id: str | None) -> bool:
         state = self.hass.states.get(entity_id or "")
