@@ -133,3 +133,21 @@ async def test_own_changes_are_not_taken_for_manual_ones(hass, acting):
     assert hass.states.get(SOURCE).state == "on"
     assert acting.runtime_data.hold_until is None
     assert hass.states.get(SOURCE).context.id != Context().id
+
+
+async def test_a_late_confirmation_without_our_context_is_still_ours(hass, acting):
+    """ESPHome may confirm the new state after HA has dropped the command's context."""
+    coordinator = acting.runtime_data
+    await _service(hass, "switch", "turn_on", CONTROL)
+    assert hass.states.get(SOURCE).state == "on"
+    # The device reports the state again, as a fresh change with an unknown context.
+    hass.states.async_set(SOURCE, "off", context=Context())
+    await hass.async_block_till_done()
+    hass.states.async_set(SOURCE, "on", context=Context())
+    await hass.async_block_till_done()
+    assert coordinator.hold_until is not None  # the flip to "off" was someone else's ...
+    coordinator.hold_until = None
+    coordinator._requested = ("off", dt_util.utcnow())
+    hass.states.async_set(SOURCE, "off", context=Context())
+    await hass.async_block_till_done()
+    assert coordinator.hold_until is None  # ... but a change to what we just asked for is ours
