@@ -1,0 +1,327 @@
+"""Reads the prices, the forecasts and the sensors, and keeps the decision and the plan current."""
+
+from __future__ import annotations
+
+import logging
+from dataclasses import dataclass, field
+from datetime import datetime, timedelta, timezone
+from typing import Any
+
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.core import Event, EventStateChangedData, HomeAssistant, State, callback
+from homeassistant.helpers.event import async_track_state_change_event, async_track_utc_time_change
+from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
+from homeassistant.util import dt as dt_util
+
+from . import settings, solar
+from .const import (
+    CONF_BATTERY_CAPACITY,
+    CONF_BATTERY_SOC_ENTITY,
+    CONF_BUY_ENTITY,
+    CONF_GAS_PRICE_ENTITY,
+    CONF_GRID_ENTITY,
+    CONF_GRID_FLIP,
+    CONF_HEAT_PUMP_KW,
+    CONF_HEAT_PUMP_POWER_ENTITY,
+    CONF_HOUSE_ENTITY,
+    CONF_OUTDOOR_ENTITY,
+    CONF_PRICE_ENTITY,
+    CONF_PRICE_SOURCE,
+    CONF_SELL_ENTITY,
+    CONF_SWITCH,
+    CONF_SWITCH_ON,
+    CONF_WEATHER_ENTITY,
+    DOMAIN,
+    GAS_BOILER,
+    HEAT_PUMP,
+    SOURCE_SENSORS,
+)
+from .forecast import KEEP_DAYS, POWER_UNITS, LoadProfile, parse_hourly, temperature_at
+from .planner import RUNNING_KW, Interval, Settings, Step, fill_battery, next_change, plan
+from .prices import PricePoint, currency_of, local_day_bounds, parse_prices
+
+_LOGGER = logging.getLogger(__name__)
+
+UNAVAILABLE = ("unknown", "unavailable", "")
+STEP = timedelta(minutes=15)  # the grid used with price sensors (no series)
+
+
+@dataclass(slots=True)
+class PlanData:
+    steps: list[Step] = field(default_factory=list)
+    current: str | None = None  # the source that runs now, from the switch
+    since: datetime | None = None
+    unit: str | None = None  # e.g. "RON/kWh"
+    gas_price: float | None = None
+    surplus_kw: float | None = None  # available to the heat pump now
+    settings: Settings | None = None
+    inputs: dict[str, Any] = field(default_factory=dict)  # what the decision used, for diagnostics
+
+    @property
+    def now(self) -> Step | None:
+        return self.steps[0] if self.steps else None
+
+    @property
+    def currency(self) -> str | None:
+        return currency_of(self.unit)
+
+    @property
+    def next_change(self) -> Step | None:
+        return next_change(self.steps, self.current)
+
+
+class HeatSourceCoordinator(DataUpdateCoordinator[PlanData]):
+    """Decides every 15 minutes, and again when the prices or the switch change."""
+
+    config_entry: ConfigEntry
+
+    def __init__(self, hass: HomeAssistant, entry: ConfigEntry) -> None:
+        super().__init__(hass, _LOGGER, config_entry=entry, name=DOMAIN, update_interval=None)
+        self.data = PlanData()
+        self.options = dict(entry.options)
+        self.source_type = entry.data.get(CONF_PRICE_SOURCE)
+        self.price_entity: str | None = entry.data.get(CONF_PRICE_ENTITY)
+        self.buy_entity: str | None = entry.data.get(CONF_BUY_ENTITY)
+        self.sell_entity: str | None = entry.data.get(CONF_SELL_ENTITY)
+        self.load = LoadProfile()
+        self.weather_hourly: dict[int, float] = {}
+        self.solar_forecast: list[solar.Interval] = []
+        self.has_solar_forecast = False
+        self._warned: set[str] = set()
+
+    def _opt(self, key: str) -> Any:
+        return self.options.get(key) or None
+
+    # -- start ------------------------------------------------------------------
+
+    async def async_start(self) -> None:
+        watched = [
+            e for e in (
+                self.buy_entity if self.source_type == SOURCE_SENSORS else self.price_entity,
+                self.sell_entity if self.source_type == SOURCE_SENSORS else None,
+                self._opt(CONF_GAS_PRICE_ENTITY),
+                self._opt(CONF_SWITCH),
+            ) if e
+        ]
+        if watched:
+            self.config_entry.async_on_unload(
+                async_track_state_change_event(self.hass, watched, self._changed)
+            )
+        self.config_entry.async_on_unload(
+            async_track_utc_time_change(self.hass, self._tick, minute=(0, 15, 30, 45), second=2)
+        )
+        self.config_entry.async_on_unload(
+            async_track_utc_time_change(self.hass, self._hourly, minute=5, second=30)
+        )
+        self.has_solar_forecast = await solar.has_forecast(self.hass)
+        await self.async_refresh()
+        self.config_entry.async_create_background_task(self.hass, self._refresh_forecasts(), f"{DOMAIN} forecasts")
+
+    @callback
+    def _changed(self, _event: Event[EventStateChangedData]) -> None:
+        self.hass.async_create_task(self.async_refresh())
+
+    @callback
+    def _tick(self, _now: datetime) -> None:
+        self.hass.async_create_task(self.async_refresh())
+
+    @callback
+    def _hourly(self, _now: datetime) -> None:
+        self.config_entry.async_create_background_task(self.hass, self._refresh_forecasts(), f"{DOMAIN} forecasts")
+
+    async def _refresh_forecasts(self) -> None:
+        """Weather, solar forecast and the house's pattern: they change about once an hour."""
+        await self._fetch_weather()
+        if self.has_solar_forecast:
+            self.solar_forecast = await solar.fetch_forecast(self.hass)
+        await self._learn_load()
+        await self.async_refresh()
+
+    async def _fetch_weather(self) -> None:
+        entity = self._opt(CONF_WEATHER_ENTITY)
+        if not entity:
+            return
+        try:
+            response = await self.hass.services.async_call(
+                "weather", "get_forecasts", {"type": "hourly"},
+                target={"entity_id": entity}, blocking=True, return_response=True,
+            )
+        except Exception:  # noqa: BLE001 - a weather provider failing must not stop the planner
+            _LOGGER.debug("Hourly forecast of %s failed", entity, exc_info=True)
+            return
+        hourly = parse_hourly(((response or {}).get(entity) or {}).get("forecast"))
+        if hourly:
+            self.weather_hourly = hourly
+
+    async def _learn_load(self) -> None:
+        entity = self._opt(CONF_HOUSE_ENTITY)
+        if not entity:
+            return
+        try:
+            self.load = LoadProfile(await self._statistics(entity))
+        except Exception:  # noqa: BLE001 - a recorder hiccup must not stop the planner
+            _LOGGER.debug("Could not read the statistics of %s", entity, exc_info=True)
+
+    async def _statistics(self, entity: str) -> dict[int, float]:
+        """Hourly mean power (kW) of one sensor, from long-term statistics."""
+        from homeassistant.components.recorder import get_instance
+        from homeassistant.components.recorder.statistics import get_metadata, statistics_during_period
+
+        end = dt_util.utcnow()
+        start = end - timedelta(days=KEEP_DAYS)
+        recorder = get_instance(self.hass)
+        metadata = await recorder.async_add_executor_job(lambda: get_metadata(self.hass, statistic_ids={entity}))
+        meta = metadata.get(entity)
+        unit = meta[1]["unit_of_measurement"] if meta else None
+        factor = POWER_UNITS.get(unit or "")
+        if factor is None:
+            self._warn(entity, f"{entity} has no long-term statistics in W or kW, so the house's load cannot be learned")
+            return {}
+        rows = await recorder.async_add_executor_job(
+            lambda: statistics_during_period(self.hass, start, end, {entity}, "hour", None, {"mean"})
+        )
+        return {int(r["start"]): r["mean"] * factor for r in rows.get(entity, []) if r.get("mean") is not None}
+
+    # -- reading sensors ----------------------------------------------------------
+
+    def _warn(self, key: str, message: str) -> None:
+        if key not in self._warned:
+            self._warned.add(key)
+            _LOGGER.warning(message)
+
+    def _number(self, entity_id: str | None) -> tuple[float, str | None] | None:
+        if not entity_id:
+            return None
+        state = self.hass.states.get(entity_id)
+        if state is None or state.state in UNAVAILABLE:
+            return None
+        try:
+            value = float(state.state)
+        except ValueError:
+            return None
+        if value != value or abs(value) == float("inf"):
+            return None
+        return value, state.attributes.get("unit_of_measurement")
+
+    def _power_kw(self, entity_id: str | None) -> float | None:
+        reading = self._number(entity_id)
+        if reading is None:
+            return None
+        value, unit = reading
+        factor = POWER_UNITS.get(unit or "")
+        if factor is None:
+            self._warn(f"unit:{entity_id}", f"{entity_id} is in {unit}, which cannot be used (use W or kW)")
+            return None
+        return value * factor
+
+    def _current_source(self) -> tuple[str | None, datetime | None]:
+        state: State | None = self.hass.states.get(self._opt(CONF_SWITCH) or "")
+        if state is None or state.state not in ("on", "off"):
+            return None, None
+        on_means = settings.get(self.options, CONF_SWITCH_ON)
+        off_means = GAS_BOILER if on_means == HEAT_PUMP else HEAT_PUMP
+        return (on_means if state.state == "on" else off_means), state.last_changed
+
+    def _gas_price(self) -> float:
+        reading = self._number(self._opt(CONF_GAS_PRICE_ENTITY))
+        return reading[0] if reading is not None else float(settings.get(self.options, "gas_price"))
+
+    def _price_points(self, now: datetime, horizon: datetime) -> tuple[list[PricePoint], str | None]:
+        """Price intervals from the one in progress to the end of tomorrow."""
+        if self.source_type == SOURCE_SENSORS:
+            buy = self._number(self.buy_entity)
+            sell = self._number(self.sell_entity)
+            unit = buy[1] if buy else None
+            if buy is None:
+                return [], unit
+            first = datetime.fromtimestamp(now.timestamp() // 900 * 900, timezone.utc)
+            points = []
+            start = first
+            while start < horizon:
+                points.append(PricePoint(start, start + STEP, buy[0], sell[0] if sell else 0.0))
+                start += STEP
+            return points, unit
+        state = self.hass.states.get(self.price_entity or "")
+        if state is None:
+            return [], None
+        points = [p for p in parse_prices(state.attributes.get("prices")) if p.end > now and p.start < horizon]
+        return points, state.attributes.get("unit")
+
+    # -- the decision -------------------------------------------------------------
+
+    async def _async_update_data(self) -> PlanData:
+        now = dt_util.utcnow()
+        tz = dt_util.get_default_time_zone()
+        today = dt_util.as_local(now).date()
+        horizon = local_day_bounds(today + timedelta(days=1), tz)[1]
+        points, unit = self._price_points(now, horizon)
+        gas = self._gas_price()
+        cfg = settings.planner_settings(self.options, gas)
+        current, since = self._current_source()
+
+        typical_kw = max(float(settings.get(self.options, CONF_HEAT_PUMP_KW)), 0.1)
+        grid_kw = self._power_kw(self._opt(CONF_GRID_ENTITY))
+        if grid_kw is not None and self.options.get(CONF_GRID_FLIP):
+            grid_kw = -grid_kw
+        hp_live = self._power_kw(self._opt(CONF_HEAT_PUMP_POWER_ENTITY))
+        running = hp_live is not None and hp_live >= RUNNING_KW
+        # Now: what would go to the grid if the heat pump were off.
+        surplus_now = max(-grid_kw + (hp_live if running else 0.0), 0.0) if grid_kw is not None else 0.0
+        outdoor = self._number(self._opt(CONF_OUTDOOR_ENTITY))
+        outdoor_now = outdoor[0] if outdoor else None
+
+        future_surplus = self._future_surplus(points[1:], now, tz)
+        intervals: list[Interval] = []
+        for i, p in enumerate(points):
+            if i == 0:
+                temp = outdoor_now if outdoor_now is not None else temperature_at(self.weather_hourly, p.start)
+                intervals.append(Interval(
+                    p.start, p.end, p.buy, p.sell, temp, surplus_now, hp_live if running else typical_kw,
+                ))
+            else:
+                temp = temperature_at(self.weather_hourly, p.start)
+                if temp is None:
+                    temp = outdoor_now
+                intervals.append(Interval(p.start, p.end, p.buy, p.sell, temp, future_surplus[i - 1], typical_kw))
+
+        steps = plan(intervals, cfg, current, since, now)
+        return PlanData(
+            steps=steps,
+            current=current,
+            since=since,
+            unit=unit or (f"{self.hass.config.currency}/kWh" if self.hass.config.currency else None),
+            gas_price=gas,
+            surplus_kw=surplus_now if grid_kw is not None else None,
+            settings=cfg,
+            inputs={
+                "grid_kw": grid_kw,
+                "heat_pump_kw": hp_live,
+                "heat_pump_running": running,
+                "outdoor_temperature": outdoor_now,
+                "weather_hours": len(self.weather_hourly),
+                "solar_forecast_intervals": len(self.solar_forecast),
+                "house_load_days_learned": self.load.days_learned(),
+                "price_intervals": len(points),
+            },
+        )
+
+    def _future_surplus(self, points: list[PricePoint], now: datetime, tz) -> list[float]:
+        """Expected power going to the grid in each future interval (kW).
+
+        Solar forecast minus the house's usual load; with a battery, the battery takes the
+        excess first until it is full. Without a forecast or a learned load: none.
+        """
+        if not points or not self.solar_forecast or not self.load:
+            return [0.0] * len(points)
+        sun = solar.slot_kwh(points, self.solar_forecast)
+        loads = self.load.expected_kw((p.start for p in points), now.timestamp(), tz)
+        hours = [(p.end - p.start).total_seconds() / 3600 for p in points]
+        excess = [
+            max(s - load * h, 0.0) if load is not None else 0.0 for s, load, h in zip(sun, loads, hours)
+        ]
+        soc = self._number(self._opt(CONF_BATTERY_SOC_ENTITY))
+        capacity = self.options.get(CONF_BATTERY_CAPACITY)
+        if soc is not None and capacity:
+            room = max(float(capacity) * (1 - min(max(soc[0], 0.0), 100.0) / 100), 0.0)
+            excess = fill_battery(excess, room)
+        return [kwh / h if h > 0 else 0.0 for kwh, h in zip(excess, hours)]
