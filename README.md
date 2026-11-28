@@ -14,8 +14,9 @@ Heat with the heat pump or with the gas boiler, whichever gives the cheaper kWh 
 - **The COP comes from a curve you set**, outdoor temperature against COP, fitted to a measured COP if you give one. The defaults are typical for a low-temperature floor heating system. With a measured COP sensor the curve only gives the shape (how the COP changes with the temperature); learning the shape from history is on the roadmap.
 - **A measured COP sensor should always have a value.** A live COP that exists only while the heat pump runs, and jumps at start and stop, is a poor input: the planner needs a COP most when the heat pump is off. A daily COP (today's heat out / electricity in) works well. Readings outside 0.5 to 15 are ignored.
 - **The gas price and the efficiency must be on the same basis.** Romanian invoices bill the gross calorific value (PCS); on that basis a condensing boiler reaches about 90 to 97 % (figures above 100 % are on the net basis). Hot water at about 70 °C barely condenses, hence the separate, lower default.
-- **The surplus now is the export at the grid meter.** Energy going into a home battery is not counted as surplus. In the forecast, a battery (if you set its sensor and capacity) takes the expected surplus first until it is full.
-- **The forecast surplus is an estimate:** solar forecast minus the house's average load for that hour of the day (weekdays and weekends apart, last four weeks). The house load includes the heat pump and the car, as measured.
+- **Sun is worth the sell price, not nothing.** It counts as surplus (priced at the sell price) when it would otherwise be exported. With a battery that is decided per day: on a day the battery fills anyway, sun the heat pump uses would only have been exported later, so all of it counts, including what goes into the battery now. On a day the battery does not fill, the sun is kept for the evening, where it saves buying at the buy price, so it does not count. Only the export at the grid meter counts as surplus now, plus the battery's charging power (if you set it) on a day it fills.
+- **Whether the battery fills is an estimate:** it follows the battery from its level now through the solar forecast and the house's usual load, discharging down to the reserve you set. The estimate does not know about the battery being charged from the grid or about other plans (such as Battery Planner's).
+- **The forecast surplus is an estimate:** solar forecast minus the house's average load for that hour of the day (weekdays and weekends apart, last four weeks), with the heat pump's own use taken out (set the heat pump power sensor). The car's charging stays in, as measured.
 - **Without a weather entity** the plan uses the outdoor temperature of now for every hour; without any temperature it uses the measured COP for every hour. With neither a temperature nor a measured COP the heat pump's cost is unknown: the gas costs still show, *Recommended source* lists what is `missing`, and a repair issue says what to set.
 - **Grid losses and hot-water demand are events**, not in the plan.
 
@@ -41,7 +42,8 @@ HACS → Custom repositories → add this repository as *Integration* → instal
 | Grid power | the surplus now (negative = export, or tick *flip*) |
 | Heat pump power | so its own power is not counted against it |
 | House power | learned for the surplus forecast (needs long-term statistics) |
-| Battery state of charge and capacity | the forecast lets the battery take the surplus first |
+| Battery state of charge, capacity and reserve | whether the battery fills today (and tomorrow) anyway |
+| Battery power (positive = charging) | charging counts as surplus now on a day the battery fills |
 
 Everything can be changed later under *Configure*, which also has **Behaviour**: minimum run times (30 min heat pump, 15 min gas), and the margin: switch only when the other source is cheaper by at least 10 % **and** 0.02 per kWh of heat.
 
@@ -49,7 +51,7 @@ Everything can be changed later under *Configure*, which also has **Behaviour**:
 
 For each interval the cost of a kWh of heat is worked out for both sources. The electricity price for the heat pump is the **sell** price for the part of its power the surplus covers, and the **buy** price for the rest.
 
-- **Now** uses what is happening now: the measured COP (or the curve at the live outdoor temperature) and the export at the grid meter (with the heat pump's own power added back, so it is not counted against itself).
+- **Now** uses what is happening now: the measured COP (or the curve at the live outdoor temperature) and the export at the grid meter (with the heat pump's own power added back, so it is not counted against itself), plus the battery's charging on a day it fills anyway.
 - **The future** uses the forecasts: the curve at the hourly temperature (scaled to the measured COP) and the solar forecast minus the house's usual load.
 - The plan starts from the source that runs now (from the switch) and keeps it until the other is cheaper by the margin and the current one has run its minimum time.
 

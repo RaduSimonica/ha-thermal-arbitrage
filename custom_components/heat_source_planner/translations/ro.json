@@ -73,16 +73,20 @@
           "heat_pump_power_entity": "Puterea pompei de căldură",
           "house_power_entity": "Puterea casei (toată casa)",
           "battery_soc_entity": "Nivelul de încărcare al bateriei",
-          "battery_capacity_kwh": "Capacitatea bateriei"
+          "battery_capacity_kwh": "Capacitatea bateriei",
+          "battery_reserve_pct": "Rezerva bateriei",
+          "battery_power_entity": "Puterea bateriei"
         },
         "data_description": {
           "heat_source_switch": "Doar citit: arată ce sursă funcționează acum și de când. Această versiune nu îl comută niciodată.",
           "cop_heating_entity": "Un senzor cu COP-ul pompei de căldură, ideal unul mereu disponibil (de ex. COP-ul de azi). Dă COP-ul de acum, iar curba e scalată după el pentru orele următoare.",
           "cop_dhw_entity": "La fel pentru apa caldă.",
           "grid_power_entity": "Pozitiv la consum din rețea, negativ la export. Exportul este surplusul.",
-          "heat_pump_power_entity": "Ca puterea pompei de căldură să nu fie socotită împotriva ei.",
-          "house_power_entity": "Învățată din istoric (are nevoie de statistici pe termen lung) pentru a prognoza surplusul împreună cu prognoza solară din panoul Energie.",
-          "battery_soc_entity": "Cu capacitatea, prognoza lasă bateria să ia surplusul întâi, până se umple."
+          "heat_pump_power_entity": "Ca puterea pompei de căldură să nu fie socotită împotriva ei, acum și în consumul învățat al casei.",
+          "house_power_entity": "Învățată din istoric (are nevoie de statistici pe termen lung), fără pompa de căldură, pentru a prognoza surplusul împreună cu prognoza solară din panoul Energie.",
+          "battery_soc_entity": "Cu capacitatea, prognoza urmărește bateria: într-o zi în care se umple oricum, soarele folosit de pompă ar fi fost doar exportat mai târziu, deci contează ca surplus; într-o zi în care nu se umple, soarele e păstrat pentru seară.",
+          "battery_reserve_pct": "Nivelul sub care bateria nu se descarcă.",
+          "battery_power_entity": "Pozitivă la încărcare. Încărcarea contează ca surplus acum într-o zi în care bateria se umple oricum."
         }
       }
     },
@@ -182,16 +186,20 @@
           "heat_pump_power_entity": "Puterea pompei de căldură",
           "house_power_entity": "Puterea casei (toată casa)",
           "battery_soc_entity": "Nivelul de încărcare al bateriei",
-          "battery_capacity_kwh": "Capacitatea bateriei"
+          "battery_capacity_kwh": "Capacitatea bateriei",
+          "battery_reserve_pct": "Rezerva bateriei",
+          "battery_power_entity": "Puterea bateriei"
         },
         "data_description": {
           "heat_source_switch": "Doar citit: arată ce sursă funcționează acum și de când. Această versiune nu îl comută niciodată.",
           "cop_heating_entity": "Un senzor cu COP-ul pompei de căldură, ideal unul mereu disponibil (de ex. COP-ul de azi). Dă COP-ul de acum, iar curba e scalată după el pentru orele următoare.",
           "cop_dhw_entity": "La fel pentru apa caldă.",
           "grid_power_entity": "Pozitiv la consum din rețea, negativ la export. Exportul este surplusul.",
-          "heat_pump_power_entity": "Ca puterea pompei de căldură să nu fie socotită împotriva ei.",
-          "house_power_entity": "Învățată din istoric (are nevoie de statistici pe termen lung) pentru a prognoza surplusul împreună cu prognoza solară din panoul Energie.",
-          "battery_soc_entity": "Cu capacitatea, prognoza lasă bateria să ia surplusul întâi, până se umple."
+          "heat_pump_power_entity": "Ca puterea pompei de căldură să nu fie socotită împotriva ei, acum și în consumul învățat al casei.",
+          "house_power_entity": "Învățată din istoric (are nevoie de statistici pe termen lung), fără pompa de căldură, pentru a prognoza surplusul împreună cu prognoza solară din panoul Energie.",
+          "battery_soc_entity": "Cu capacitatea, prognoza urmărește bateria: într-o zi în care se umple oricum, soarele folosit de pompă ar fi fost doar exportat mai târziu, deci contează ca surplus; într-o zi în care nu se umple, soarele e păstrat pentru seară.",
+          "battery_reserve_pct": "Nivelul sub care bateria nu se descarcă.",
+          "battery_power_entity": "Pozitivă la încărcare. Încărcarea contează ca surplus acum într-o zi în care bateria se umple oricum."
         }
       },
       "behaviour": {

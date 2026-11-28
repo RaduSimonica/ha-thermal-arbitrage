@@ -45,10 +45,67 @@ async def test_forecast_surplus_drives_the_future(hass, sensors_entry, freezer):
     assert rows["2026-11-28T12:30:00+02:00"]["source"] == "gas_boiler"
 
 
-async def test_the_battery_takes_the_forecast_surplus_first(hass, sensors_entry, freezer):
+async def test_sun_counts_on_a_day_the_battery_fills_anyway(hass, sensors_entry, freezer):
     hass.states.async_set("sensor.soc", "80", {"unit_of_measurement": "%"})
     rows = await _plan_with(hass, sensors_entry, freezer, battery_soc_entity="sensor.soc", battery_capacity_kwh=15)
-    # 3 kWh of room; 1 kWh of excess per 15 minutes from 13:00: the first three fill it.
+    # 12 kWh at 12:00, 2 kWh used by 13:00: 5 kWh of room, then 8 kWh of excess. It fills, so
+    # the sun before it is full would only be exported later: it counts from 13:00.
+    assert rows["2026-11-28T13:00:00+02:00"]["surplus_kw"] == pytest.approx(4.0)
+    assert rows["2026-11-28T13:00:00+02:00"]["source"] == "heat_pump"
+
+
+async def test_sun_is_kept_for_the_evening_when_the_battery_does_not_fill(hass, sensors_entry, freezer):
+    hass.states.async_set("sensor.soc", "30", {"unit_of_measurement": "%"})
+    rows = await _plan_with(hass, sensors_entry, freezer, battery_soc_entity="sensor.soc", battery_capacity_kwh=15)
     assert rows["2026-11-28T13:00:00+02:00"]["surplus_kw"] == 0.0
-    assert rows["2026-11-28T13:30:00+02:00"]["surplus_kw"] == 0.0
-    assert rows["2026-11-28T13:45:00+02:00"]["surplus_kw"] == pytest.approx(4.0)
+    assert rows["2026-11-28T14:45:00+02:00"]["surplus_kw"] == 0.0
+    assert rows["2026-11-28T13:00:00+02:00"]["source"] == "gas_boiler"
+
+
+async def test_charging_counts_as_surplus_now_when_the_battery_fills_today(hass, sensors_entry, freezer):
+    hass.states.async_set("sensor.soc", "80", {"unit_of_measurement": "%"})
+    hass.states.async_set("sensor.grid", "0", {"unit_of_measurement": "W"})
+    hass.states.async_set("sensor.battery", "1500", {"unit_of_measurement": "W"})
+    rows = await _plan_with(
+        hass, sensors_entry, freezer, battery_soc_entity="sensor.soc", battery_capacity_kwh=15,
+        grid_power_entity="sensor.grid", battery_power_entity="sensor.battery",
+    )
+    assert rows["2026-11-28T12:00:00+02:00"]["surplus_kw"] == pytest.approx(1.5)
+    assert float(hass.states.get("sensor.heat_source_planner_surplus").state) == pytest.approx(1.5)
+
+
+async def test_charging_is_not_surplus_when_the_battery_will_not_fill(hass, sensors_entry, freezer):
+    hass.states.async_set("sensor.soc", "30", {"unit_of_measurement": "%"})
+    hass.states.async_set("sensor.grid", "0", {"unit_of_measurement": "W"})
+    hass.states.async_set("sensor.battery", "1500", {"unit_of_measurement": "W"})
+    rows = await _plan_with(
+        hass, sensors_entry, freezer, battery_soc_entity="sensor.soc", battery_capacity_kwh=15,
+        grid_power_entity="sensor.grid", battery_power_entity="sensor.battery",
+    )
+    assert rows["2026-11-28T12:00:00+02:00"]["surplus_kw"] == 0.0
+
+
+async def test_the_learned_load_leaves_out_the_heat_pump(hass, sensors_entry, freezer):
+    from homeassistant.components.recorder.models import StatisticMeanType
+    from homeassistant.components.recorder.statistics import async_import_statistics
+    from homeassistant.util import dt as dt_util
+    from pytest_homeassistant_custom_component.components.recorder.common import async_wait_recording_done
+
+    freezer.move_to(NOW)
+    end = dt_util.parse_datetime("2026-11-28T10:00:00+00:00")
+    for entity, kw in (("sensor.house", 3.0), ("sensor.hp", 1.0)):
+        meta = {
+            "source": "recorder", "statistic_id": entity, "name": None, "unit_of_measurement": "kW",
+            "has_mean": True, "mean_type": StatisticMeanType.ARITHMETIC, "has_sum": False, "unit_class": "power",
+        }
+        rows = [{"start": end - timedelta(hours=h), "mean": kw} for h in range(1, 72)]
+        async_import_statistics(hass, meta, rows)
+    await async_wait_recording_done(hass)
+    set_prices(hass)
+    set_outdoor(hass, 5)
+    with_options(hass, sensors_entry, house_power_entity="sensor.house", heat_pump_power_entity="sensor.hp")
+    await setup(hass, sensors_entry)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    load = sensors_entry.runtime_data.load
+    assert load.days_learned() >= 2
+    assert set(load.hourly.values()) == {2.0}
