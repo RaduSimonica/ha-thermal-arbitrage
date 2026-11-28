@@ -2,7 +2,7 @@
 
 The cost of one kWh of heat:
 
-* heat pump: electricity price / COP (the COP depends on the outdoor temperature);
+* heat pump: electricity price / COP (from the outdoor temperature, or measured);
 * gas boiler: gas price / boiler efficiency (on the same basis as the gas price).
 
 The electricity price is the **sell** price for the part of the heat pump's power that
@@ -27,7 +27,7 @@ REASON_CHEAPER = "cheaper"  # the cheaper source at the buy price
 REASON_SURPLUS = "solar_surplus"  # the heat pump wins only thanks to the surplus
 REASON_MARGIN = "margin"  # the other source is cheaper, but not by enough to switch
 REASON_MIN_RUN = "min_run_time"  # the other source is cheaper, but this one has not run long enough
-REASON_NO_DATA = "no_data"  # a price or the temperature is missing: keep what runs
+REASON_NO_DATA = "no_data"  # no buy price, or no COP (no temperature, no measured COP): keep what runs
 REASONS = (REASON_CHEAPER, REASON_SURPLUS, REASON_MARGIN, REASON_MIN_RUN, REASON_NO_DATA)
 
 RUNNING_KW = 0.3  # above this the heat pump counts as running
@@ -55,42 +55,52 @@ class Interval:
     temperature: float | None  # outdoor °C
     surplus_kw: float  # power that would go to the grid, available to the heat pump
     heat_pump_kw: float  # the heat pump's electrical power while it runs
+    cop: float | None = None  # when known (measured or fitted); otherwise from the curve and the temperature
+    cop_dhw: float | None = None
 
 
 @dataclass(frozen=True, slots=True)
 class Costs:
+    """The gas side is always known; the heat pump side needs a buy price and a COP."""
+
     share: float  # part of the heat pump's power covered by the surplus, 0..1
-    electricity: float  # price per kWh used for the heat pump
-    cop: float
-    cop_dhw: float
-    heat_pump: float  # per kWh of heat, space heating
+    electricity: float | None  # price per kWh used for the heat pump
+    cop: float | None
+    cop_dhw: float | None
+    heat_pump: float | None  # per kWh of heat, space heating
     gas_boiler: float
-    heat_pump_dhw: float
+    heat_pump_dhw: float | None
     gas_boiler_dhw: float
 
     @property
-    def cheaper(self) -> str:
+    def cheaper(self) -> str | None:
+        if self.heat_pump is None:
+            return None
         return HEAT_PUMP if self.heat_pump < self.gas_boiler else GAS_BOILER
 
     @property
-    def cheaper_dhw(self) -> str:
+    def cheaper_dhw(self) -> str | None:
+        if self.heat_pump_dhw is None:
+            return None
         return HEAT_PUMP if self.heat_pump_dhw < self.gas_boiler_dhw else GAS_BOILER
 
     @property
     def break_even_cop(self) -> float | None:
-        """The COP at which both cost the same (None when gas costs nothing)."""
-        return self.electricity / self.gas_boiler if self.gas_boiler > 0 else None
+        """The COP at which both cost the same (needs no COP, only the prices)."""
+        if self.electricity is None or self.gas_boiler <= 0:
+            return None
+        return self.electricity / self.gas_boiler
 
     @property
-    def break_even_price(self) -> float:
+    def break_even_price(self) -> float | None:
         """The electricity price at which both cost the same, at this COP."""
-        return self.gas_boiler * self.cop
+        return self.gas_boiler * self.cop if self.cop is not None else None
 
 
 @dataclass(frozen=True, slots=True)
 class Step:
     interval: Interval
-    costs: Costs | None
+    costs: Costs
     source: str | None
     reason: str
 
@@ -101,23 +111,27 @@ def surplus_share(surplus_kw: float, heat_pump_kw: float) -> float:
     return min(max(surplus_kw, 0.0) / heat_pump_kw, 1.0)
 
 
-def costs(interval: Interval, settings: Settings) -> Costs | None:
-    """What a kWh of heat costs from each source in this interval, or None without data."""
-    if interval.buy is None or interval.temperature is None:
-        return None
+def _cop(known: float | None, curve: CopCurve, temperature: float | None) -> float | None:
+    if known is not None:
+        return known
+    return curve.at(temperature) if temperature is not None else None
+
+
+def costs(interval: Interval, settings: Settings) -> Costs:
+    """What a kWh of heat costs from each source in this interval (heat pump: None without data)."""
     sell = interval.sell if interval.sell is not None else 0.0
     share = surplus_share(interval.surplus_kw, interval.heat_pump_kw)
-    electricity = share * sell + (1 - share) * interval.buy
-    cop = settings.cop_heating.at(interval.temperature)
-    cop_dhw = settings.cop_dhw.at(interval.temperature)
+    electricity = share * sell + (1 - share) * interval.buy if interval.buy is not None else None
+    cop = _cop(interval.cop, settings.cop_heating, interval.temperature)
+    cop_dhw = _cop(interval.cop_dhw, settings.cop_dhw, interval.temperature)
     return Costs(
         share=share,
         electricity=electricity,
         cop=cop,
         cop_dhw=cop_dhw,
-        heat_pump=electricity / cop,
+        heat_pump=electricity / cop if electricity is not None and cop else None,
         gas_boiler=settings.gas_price / settings.efficiency_heating,
-        heat_pump_dhw=electricity / cop_dhw,
+        heat_pump_dhw=electricity / cop_dhw if electricity is not None and cop_dhw else None,
         gas_boiler_dhw=settings.gas_price / settings.efficiency_dhw,
     )
 
@@ -146,10 +160,10 @@ def plan(
     for interval in intervals:
         at = max(interval.start, now)
         c = costs(interval, settings)
-        if c is None:
-            steps.append(Step(interval, None, current, REASON_NO_DATA))
-            continue
         cheaper = c.cheaper
+        if cheaper is None:
+            steps.append(Step(interval, c, current, REASON_NO_DATA))
+            continue
         if current is None or cheaper == current:
             if current is None:
                 since = at
@@ -170,7 +184,9 @@ def plan(
 
 def _reason(c: Costs, interval: Interval, source: str) -> str:
     """Cheaper at the buy price, or the heat pump wins only thanks to the surplus."""
-    if source == HEAT_PUMP and c.share > 0 and interval.buy is not None and interval.buy / c.cop >= c.gas_boiler:
+    if source != HEAT_PUMP or c.share <= 0 or not c.cop or interval.buy is None:
+        return REASON_CHEAPER
+    if interval.buy / c.cop >= c.gas_boiler:
         return REASON_SURPLUS
     return REASON_CHEAPER
 

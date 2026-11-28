@@ -6,7 +6,7 @@ from zoneinfo import ZoneInfo
 import pytest
 
 from custom_components.heat_source_planner.const import DEFAULT_COP_DHW, DEFAULT_COP_HEATING
-from custom_components.heat_source_planner.cop import CurveError, parse_curve
+from custom_components.heat_source_planner.cop import CopModel, CurveError, parse_curve, usable
 from custom_components.heat_source_planner.forecast import LoadProfile, parse_hourly, temperature_at
 
 TZ = ZoneInfo("Europe/Bucharest")
@@ -30,6 +30,33 @@ def test_bad_curves_are_refused(text):
 def test_default_curves_are_valid():
     assert parse_curve(DEFAULT_COP_HEATING).at(5) == pytest.approx(3.8)
     assert parse_curve(DEFAULT_COP_DHW).at(5) == pytest.approx(2.9)
+
+
+def test_a_measured_cop_scales_the_curve():
+    curve = parse_curve("0: 3.2, 10: 4.4")
+    model = CopModel(curve, measured=3.0, measured_at=5)  # the curve says 3.8 at 5 °C
+    assert model.scale == pytest.approx(3.0 / 3.8)
+    assert model.at(5) == pytest.approx(3.0)
+    assert model.at(10) == pytest.approx(4.4 * 3.0 / 3.8)
+    assert model.at(None) == 3.0  # no temperature: the measured value as it is
+
+
+def test_without_a_measurement_the_curve_is_used_as_it_is():
+    curve = parse_curve("0: 3.2, 10: 4.4")
+    assert CopModel(curve).at(10) == pytest.approx(4.4)
+    assert CopModel(curve).at(None) is None
+    assert CopModel(curve, measured=3.0).at(10) == pytest.approx(4.4)  # measured, but not at a known temperature
+
+
+def test_the_scale_is_bounded():
+    curve = parse_curve("0: 3")
+    assert CopModel(curve, measured=12, measured_at=0).scale == 2.0
+    assert CopModel(curve, measured=0.6, measured_at=0).scale == 0.5
+
+
+@pytest.mark.parametrize(("value", "expected"), [(3.1, 3.1), (0, None), (16.5, None), (None, None), (0.5, 0.5)])
+def test_unbelievable_cop_readings_are_ignored(value, expected):
+    assert usable(value) == expected
 
 
 def test_hourly_forecast_is_read_per_hour():

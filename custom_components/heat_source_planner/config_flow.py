@@ -24,7 +24,9 @@ from .const import (
     CONF_BATTERY_SOC_ENTITY,
     CONF_BUY_ENTITY,
     CONF_COP_DHW,
+    CONF_COP_DHW_ENTITY,
     CONF_COP_HEATING,
+    CONF_COP_HEATING_ENTITY,
     CONF_EFFICIENCY_DHW,
     CONF_EFFICIENCY_HEATING,
     CONF_GAS_PRICE,
@@ -87,6 +89,8 @@ def sensors_schema() -> dict:
         ),
         vol.Optional(CONF_OUTDOOR_ENTITY): _NUMERIC,
         vol.Optional(CONF_WEATHER_ENTITY): EntitySelector(EntitySelectorConfig(domain="weather")),
+        vol.Optional(CONF_COP_HEATING_ENTITY): _NUMERIC,
+        vol.Optional(CONF_COP_DHW_ENTITY): _NUMERIC,
         vol.Optional(CONF_GRID_ENTITY): _NUMERIC,
         vol.Optional(CONF_GRID_FLIP): BooleanSelector(),
         vol.Optional(CONF_HEAT_PUMP_POWER_ENTITY): _NUMERIC,
@@ -143,9 +147,13 @@ def _clear_emptied(values: dict[str, Any], submitted: dict[str, Any], keys: tupl
 
 def _series_errors(hass, values: dict[str, Any]) -> dict[str, str]:
     state = hass.states.get(values.get(CONF_PRICE_ENTITY, ""))
-    if state is None or not parse_prices(state.attributes.get("prices")):
+    if state is not None and parse_prices(state.attributes.get("prices")):
+        return {}
+    try:
+        float(state.state) if state else float("x")
+    except ValueError:
         return {"base": "no_prices"}
-    return {}
+    return {"base": "not_a_series"}  # one price, not a series: the other menu option fits
 
 
 def _sensor_errors(hass, values: dict[str, Any]) -> dict[str, str]:
@@ -166,6 +174,7 @@ class HeatSourceConfigFlow(ConfigFlow, domain=DOMAIN):
 
     def __init__(self) -> None:
         self._data: dict[str, Any] = {}
+        self._options: dict[str, Any] = {}
 
     async def async_step_user(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         return self.async_show_menu(step_id="user", menu_options=["source_series", "source_sensors"])
@@ -202,11 +211,22 @@ class HeatSourceConfigFlow(ConfigFlow, domain=DOMAIN):
         if user_input is not None:
             errors = heat_errors(user_input)
             if not errors:
-                return self.async_create_entry(title=NAME, data=self._data, options=heat_values(user_input))
+                self._options = heat_values(user_input)
+                return await self.async_step_sensors()
         return self.async_show_form(
             step_id="heat",
             data_schema=self.add_suggested_values_to_schema(vol.Schema(schema), user_input or _suggested(schema, {})),
             errors=errors,
+        )
+
+    async def async_step_sensors(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """The sensors, all optional, so the first setup gives a working plan."""
+        schema = sensors_schema()
+        if user_input is not None:
+            return self.async_create_entry(title=NAME, data=self._data, options=self._options | user_input)
+        return self.async_show_form(
+            step_id="sensors",
+            data_schema=self.add_suggested_values_to_schema(vol.Schema(schema), _suggested(schema, {})),
         )
 
     @staticmethod
