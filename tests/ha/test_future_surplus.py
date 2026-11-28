@@ -28,6 +28,7 @@ async def _plan_with(hass, entry, freezer, **options):
     set_outdoor(hass, 5)
     with_options(hass, entry, house_power_entity="sensor.house", **options)
     await setup(hass, entry)
+    await hass.async_block_till_done(wait_background_tasks=True)  # else the forecast refresh may overwrite ours
     coordinator = entry.runtime_data
     coordinator.solar_forecast = _sunny_afternoon()
     coordinator.load = _flat_load(2.0)

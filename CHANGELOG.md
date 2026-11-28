@@ -2,6 +2,16 @@
 
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.3.0] - 2026-11-28
+
+The integration can now set the heat source itself, but only after you turn on its *Control* switch (off by default).
+
+### Added
+- **Acting.** `switch.heat_source_planner_control` (off by default) lets the integration set the heat source switch from the plan; `select.heat_source_planner_mode` follows the plan (`auto`) or forces a source. Both survive restarts. It never touches the heat demand.
+- **A manual change wins:** a flip by anyone else starts a wait (2 h by default, *Behaviour*), then the plan takes over again; choosing a mode ends it. The integration's own changes are told apart from manual ones, also when the device confirms them late.
+- **The controller wins when it runs on its own:** optional *Controller running on its own* sensor (for example the controller's failover after losing contact with Home Assistant); while it is on, the switch is left alone. No recommendation, no change.
+- `sensor.heat_source_planner_control_state` (what it does now, the last action, `hold_until`), and the last 20 actions in the diagnostics.
+
 ## [0.2.0] - 2026-11-28
 
 Still advice only: the integration never switches anything.

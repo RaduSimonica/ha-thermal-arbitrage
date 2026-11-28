@@ -39,6 +39,7 @@ CONF_BATTERY_SOC_ENTITY = "battery_soc_entity"
 CONF_BATTERY_CAPACITY = "battery_capacity_kwh"
 CONF_BATTERY_RESERVE = "battery_reserve_pct"  # the battery does not discharge below this
 CONF_BATTERY_POWER_ENTITY = "battery_power_entity"  # positive = charging
+CONF_FAILOVER_ENTITY = "failover_entity"  # the controller's failover is active: hands off
 CONF_COP_HEATING_ENTITY = "cop_heating_entity"  # a measured COP, fits the curve to the heat pump
 CONF_COP_DHW_ENTITY = "cop_dhw_entity"
 SENSOR_KEYS = (
@@ -54,6 +55,7 @@ SENSOR_KEYS = (
     CONF_BATTERY_POWER_ENTITY,
     CONF_COP_HEATING_ENTITY,
     CONF_COP_DHW_ENTITY,
+    CONF_FAILOVER_ENTITY,
 )
 
 # What a recommendation can be missing (attribute "missing" and the repair issue)
@@ -66,6 +68,7 @@ CONF_MIN_RUN_HEAT_PUMP = "min_run_heat_pump_min"
 CONF_MIN_RUN_GAS = "min_run_gas_boiler_min"
 CONF_MARGIN_PCT = "margin_pct"
 CONF_MARGIN_ABS = "margin_abs"
+CONF_HOLD_HOURS = "manual_hold_hours"  # after a manual flip, leave the switch alone this long
 
 DEFAULT_COP_HEATING = "-15: 1.9, -10: 2.2, -5: 2.7, 0: 3.2, 5: 3.8, 10: 4.4, 15: 5.0"
 DEFAULT_COP_DHW = "-15: 1.6, -10: 1.8, -5: 2.1, 0: 2.5, 5: 2.9, 10: 3.3, 15: 3.6"
@@ -83,4 +86,5 @@ DEFAULTS = {
     CONF_MIN_RUN_GAS: 15,
     CONF_MARGIN_PCT: 10.0,
     CONF_MARGIN_ABS: 0.02,
+    CONF_HOLD_HOURS: 2.0,
 }

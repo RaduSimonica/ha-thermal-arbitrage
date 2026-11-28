@@ -32,12 +32,14 @@ from .const import (
     CONF_COP_HEATING_ENTITY,
     CONF_EFFICIENCY_DHW,
     CONF_EFFICIENCY_HEATING,
+    CONF_FAILOVER_ENTITY,
     CONF_GAS_PRICE,
     CONF_GAS_PRICE_ENTITY,
     CONF_GRID_ENTITY,
     CONF_GRID_FLIP,
     CONF_HEAT_PUMP_KW,
     CONF_HEAT_PUMP_POWER_ENTITY,
+    CONF_HOLD_HOURS,
     CONF_HOUSE_ENTITY,
     CONF_MARGIN_ABS,
     CONF_MARGIN_PCT,
@@ -111,6 +113,7 @@ def sensors_schema() -> dict:
         vol.Required(CONF_SWITCH_ON): SelectSelector(
             SelectSelectorConfig(options=list(SOURCES), translation_key="source")
         ),
+        vol.Optional(CONF_FAILOVER_ENTITY): EntitySelector(EntitySelectorConfig(domain=["binary_sensor", "input_boolean"])),
         vol.Optional(CONF_OUTDOOR_ENTITY): _NUMERIC,
         vol.Optional(CONF_WEATHER_ENTITY): EntitySelector(EntitySelectorConfig(domain="weather")),
         vol.Optional(CONF_COP_HEATING_ENTITY): _NUMERIC,
@@ -132,6 +135,7 @@ def behaviour_schema() -> dict:
         vol.Required(CONF_MIN_RUN_GAS): _num(0, 720, 1, "min"),
         vol.Required(CONF_MARGIN_PCT): _num(0, 100, 0.5, "%"),
         vol.Required(CONF_MARGIN_ABS): _num(0, 10, "any"),
+        vol.Required(CONF_HOLD_HOURS): _num(0, 48, 0.25, "h"),
     }
 
 
