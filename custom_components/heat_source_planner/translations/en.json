@@ -1,0 +1,219 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Electricity prices",
+        "description": "Where do the electricity prices come from?",
+        "menu_options": {
+          "source_series": "A sensor with a price series (spot market, e.g. OPCOM PZU Upcoming prices)",
+          "source_sensors": "Two sensors with the current buy and sell price (e.g. a fixed tariff)"
+        }
+      },
+      "source_series": {
+        "title": "Price series",
+        "description": "A sensor with a `prices` attribute: rows of start, end, buy and sell per kWh. It gives the prices for the rest of today and tomorrow, so the plan can look ahead.",
+        "data": {
+          "price_entity": "Price series sensor"
+        }
+      },
+      "source_sensors": {
+        "title": "Price sensors",
+        "description": "Sensors with the price you pay and the price you receive per kWh now, taxes and VAT included. The plan assumes they stay the same.",
+        "data": {
+          "buy_price_entity": "Buy price (what you pay)",
+          "sell_price_entity": "Sell price (what you receive)"
+        },
+        "data_description": {
+          "sell_price_entity": "Leave empty if you are not paid for energy sent to the grid."
+        }
+      },
+      "heat": {
+        "title": "Gas and heat pump",
+        "description": "The cost of a kWh of heat is **gas price / efficiency** for the boiler and **electricity price / COP** for the heat pump.\n\nThe gas price and the efficiency must be on the same basis. Romanian invoices bill the gross calorific value (PCS), and on that basis a condensing boiler reaches about 90 to 97 % (efficiencies above 100 % are on the net basis). Making hot water at about 70 °C barely condenses, so it gets its own, lower efficiency.",
+        "data": {
+          "gas_price": "Gas price per kWh",
+          "gas_price_entity": "Gas price sensor (optional)",
+          "boiler_efficiency_heating_pct": "Boiler efficiency, space heating",
+          "boiler_efficiency_dhw_pct": "Boiler efficiency, hot water",
+          "cop_curve_heating": "Heat pump COP, space heating",
+          "cop_curve_dhw": "Heat pump COP, hot water",
+          "heat_pump_power_kw": "Heat pump electrical power while running"
+        },
+        "data_description": {
+          "gas_price": "From your invoice, VAT included, on the PCS basis.",
+          "gas_price_entity": "If set, it replaces the number above (e.g. an input_number you update with each invoice).",
+          "cop_curve_heating": "Outdoor temperature and COP pairs, e.g. `-10: 2.2, 0: 3.2, 10: 4.4`. In between it is a straight line; outside, the nearest point.",
+          "cop_curve_dhw": "The same for hot water, which needs hotter water and has a lower COP.",
+          "heat_pump_power_kw": "Used to tell how much of the heat pump the surplus covers when it is not running."
+        }
+      }
+    },
+    "error": {
+      "no_prices": "This sensor has no usable `prices` attribute.",
+      "no_price": "This sensor has no numeric value.",
+      "bad_curve": "Write pairs like `-10: 2.2, 0: 3.2, 10: 4.4` (°C from -50 to 50, COP from 0.5 to 15)."
+    },
+    "abort": {
+      "single_instance_allowed": "Already configured."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Heat Source Planner settings",
+        "description": "Pick a page to edit. Nothing is saved until you choose **Save and close**.",
+        "menu_options": {
+          "source": "Electricity prices",
+          "heat": "Gas and heat pump",
+          "sensors": "Sensors",
+          "behaviour": "Behaviour",
+          "finish": "Save and close"
+        }
+      },
+      "source": {
+        "title": "Electricity prices",
+        "description": "Where do the electricity prices come from?",
+        "menu_options": {
+          "source_series": "A sensor with a price series (spot market, e.g. OPCOM PZU Upcoming prices)",
+          "source_sensors": "Two sensors with the current buy and sell price (e.g. a fixed tariff)"
+        }
+      },
+      "source_series": {
+        "title": "Price series",
+        "description": "A sensor with a `prices` attribute: rows of start, end, buy and sell per kWh. It gives the prices for the rest of today and tomorrow, so the plan can look ahead.",
+        "data": {
+          "price_entity": "Price series sensor"
+        }
+      },
+      "source_sensors": {
+        "title": "Price sensors",
+        "description": "Sensors with the price you pay and the price you receive per kWh now, taxes and VAT included. The plan assumes they stay the same.",
+        "data": {
+          "buy_price_entity": "Buy price (what you pay)",
+          "sell_price_entity": "Sell price (what you receive)"
+        },
+        "data_description": {
+          "sell_price_entity": "Leave empty if you are not paid for energy sent to the grid."
+        }
+      },
+      "heat": {
+        "title": "Gas and heat pump",
+        "description": "The cost of a kWh of heat is **gas price / efficiency** for the boiler and **electricity price / COP** for the heat pump.\n\nThe gas price and the efficiency must be on the same basis. Romanian invoices bill the gross calorific value (PCS), and on that basis a condensing boiler reaches about 90 to 97 % (efficiencies above 100 % are on the net basis). Making hot water at about 70 °C barely condenses, so it gets its own, lower efficiency.",
+        "data": {
+          "gas_price": "Gas price per kWh",
+          "gas_price_entity": "Gas price sensor (optional)",
+          "boiler_efficiency_heating_pct": "Boiler efficiency, space heating",
+          "boiler_efficiency_dhw_pct": "Boiler efficiency, hot water",
+          "cop_curve_heating": "Heat pump COP, space heating",
+          "cop_curve_dhw": "Heat pump COP, hot water",
+          "heat_pump_power_kw": "Heat pump electrical power while running"
+        },
+        "data_description": {
+          "gas_price": "From your invoice, VAT included, on the PCS basis.",
+          "gas_price_entity": "If set, it replaces the number above (e.g. an input_number you update with each invoice).",
+          "cop_curve_heating": "Outdoor temperature and COP pairs, e.g. `-10: 2.2, 0: 3.2, 10: 4.4`. In between it is a straight line; outside, the nearest point.",
+          "cop_curve_dhw": "The same for hot water, which needs hotter water and has a lower COP.",
+          "heat_pump_power_kw": "Used to tell how much of the heat pump the surplus covers when it is not running."
+        }
+      },
+      "sensors": {
+        "title": "Sensors",
+        "description": "All optional. Without a grid sensor the surplus is not used; without a weather entity the plan uses today's outdoor temperature for every hour.",
+        "data": {
+          "heat_source_switch": "Heat source switch",
+          "switch_on_means": "When the switch is on, the source is",
+          "outdoor_temperature_entity": "Outdoor temperature",
+          "weather_entity": "Weather (hourly forecast)",
+          "grid_power_entity": "Grid power",
+          "grid_power_flip": "The grid sensor reports export as positive",
+          "heat_pump_power_entity": "Heat pump power",
+          "house_power_entity": "House power (the whole house)",
+          "battery_soc_entity": "Battery state of charge",
+          "battery_capacity_kwh": "Battery capacity"
+        },
+        "data_description": {
+          "heat_source_switch": "Read only: tells which source runs now and since when. This version never switches it.",
+          "grid_power_entity": "Positive when importing, negative when exporting. Export is the surplus.",
+          "heat_pump_power_entity": "So that the heat pump's own power is not counted against it.",
+          "house_power_entity": "Learned from its history (it needs long-term statistics) to forecast the surplus with the solar forecast from the Energy dashboard.",
+          "battery_soc_entity": "With the capacity, the forecast lets the battery take the surplus first until it is full."
+        }
+      },
+      "behaviour": {
+        "title": "Behaviour",
+        "description": "The plan keeps the source it has until the other one is cheaper by the margin and the current one has run its minimum time.",
+        "data": {
+          "min_run_heat_pump_min": "Minimum run time, heat pump",
+          "min_run_gas_boiler_min": "Minimum run time, gas boiler",
+          "margin_pct": "Switch only if cheaper by at least",
+          "margin_abs": "and by at least (per kWh of heat)"
+        }
+      }
+    },
+    "error": {
+      "no_prices": "This sensor has no usable `prices` attribute.",
+      "no_price": "This sensor has no numeric value.",
+      "bad_curve": "Write pairs like `-10: 2.2, 0: 3.2, 10: 4.4` (°C from -50 to 50, COP from 0.5 to 15)."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "recommended_source": {
+        "name": "Recommended source",
+        "state": {
+          "heat_pump": "Heat pump",
+          "gas_boiler": "Gas boiler"
+        }
+      },
+      "surplus": {
+        "name": "Surplus"
+      },
+      "next_change": {
+        "name": "Next change"
+      },
+      "plan": {
+        "name": "Plan"
+      },
+      "heat_pump_heat_cost": {
+        "name": "Heat pump heat cost"
+      },
+      "gas_boiler_heat_cost": {
+        "name": "Gas boiler heat cost"
+      },
+      "heat_pump_dhw_cost": {
+        "name": "Heat pump DHW cost"
+      },
+      "gas_boiler_dhw_cost": {
+        "name": "Gas boiler DHW cost"
+      },
+      "electricity_price": {
+        "name": "Electricity price"
+      },
+      "break_even_price": {
+        "name": "Break-even price"
+      },
+      "cop_heating": {
+        "name": "COP heating"
+      },
+      "cop_dhw": {
+        "name": "COP DHW"
+      },
+      "break_even_cop": {
+        "name": "Break-even COP"
+      }
+    },
+    "binary_sensor": {
+      "heat_pump_preferred": {
+        "name": "Heat pump preferred"
+      }
+    }
+  },
+  "selector": {
+    "source": {
+      "options": {
+        "heat_pump": "Heat pump",
+        "gas_boiler": "Gas boiler"
+      }
+    }
+  }
+}
