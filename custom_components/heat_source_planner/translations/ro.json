@@ -64,6 +64,7 @@
         "data": {
           "heat_source_switch": "Comutatorul sursei de căldură",
           "switch_on_means": "Când comutatorul e pornit, sursa este",
+          "failover_entity": "Failover-ul controllerului activ",
           "outdoor_temperature_entity": "Temperatura exterioară",
           "weather_entity": "Vremea (prognoză orară)",
           "cop_heating_entity": "COP măsurat, încălzire",
@@ -78,7 +79,8 @@
           "battery_power_entity": "Puterea bateriei"
         },
         "data_description": {
-          "heat_source_switch": "Doar citit: arată ce sursă funcționează acum și de când. Această versiune nu îl comută niciodată.",
+          "heat_source_switch": "Arată ce sursă funcționează acum și de când. Integrarea îl comută doar cât timp comutatorul ei *Control* e pornit.",
+          "failover_entity": "Cât timp e pornit (controllerul a trecut singur pe sursa de rezervă), integrarea nu atinge comutatorul sursei de căldură.",
           "cop_heating_entity": "Un senzor cu COP-ul pompei de căldură, ideal unul mereu disponibil (de ex. COP-ul de azi). Dă COP-ul de acum, iar curba e scalată după el pentru orele următoare.",
           "cop_dhw_entity": "La fel pentru apa caldă.",
           "grid_power_entity": "Pozitiv la consum din rețea, negativ la export. Exportul este surplusul.",
@@ -177,6 +179,7 @@
         "data": {
           "heat_source_switch": "Comutatorul sursei de căldură",
           "switch_on_means": "Când comutatorul e pornit, sursa este",
+          "failover_entity": "Failover-ul controllerului activ",
           "outdoor_temperature_entity": "Temperatura exterioară",
           "weather_entity": "Vremea (prognoză orară)",
           "cop_heating_entity": "COP măsurat, încălzire",
@@ -191,7 +194,8 @@
           "battery_power_entity": "Puterea bateriei"
         },
         "data_description": {
-          "heat_source_switch": "Doar citit: arată ce sursă funcționează acum și de când. Această versiune nu îl comută niciodată.",
+          "heat_source_switch": "Arată ce sursă funcționează acum și de când. Integrarea îl comută doar cât timp comutatorul ei *Control* e pornit.",
+          "failover_entity": "Cât timp e pornit (controllerul a trecut singur pe sursa de rezervă), integrarea nu atinge comutatorul sursei de căldură.",
           "cop_heating_entity": "Un senzor cu COP-ul pompei de căldură, ideal unul mereu disponibil (de ex. COP-ul de azi). Dă COP-ul de acum, iar curba e scalată după el pentru orele următoare.",
           "cop_dhw_entity": "La fel pentru apa caldă.",
           "grid_power_entity": "Pozitiv la consum din rețea, negativ la export. Exportul este surplusul.",
@@ -209,7 +213,11 @@
           "min_run_heat_pump_min": "Timp minim de funcționare, pompă de căldură",
           "min_run_gas_boiler_min": "Timp minim de funcționare, centrală pe gaz",
           "margin_pct": "Comută doar dacă e mai ieftină cu cel puțin",
-          "margin_abs": "și cu cel puțin (pe kWh de căldură)"
+          "margin_abs": "și cu cel puțin (pe kWh de căldură)",
+          "manual_hold_hours": "După o schimbare manuală, așteaptă"
+        },
+        "data_description": {
+          "manual_hold_hours": "Când tu (sau altceva) comuți sursa de căldură cât timp *Control* e pornit, integrarea nu o atinge atâta timp, apoi urmează din nou planul. Alegerea unui mod oprește așteptarea. 0 = fără așteptare."
         }
       }
     },
@@ -295,11 +303,38 @@
             }
           }
         }
+      },
+      "control_state": {
+        "name": "Starea controlului",
+        "state": {
+          "off": "Oprit (doar recomandări)",
+          "following_plan": "Urmează planul",
+          "forced": "Forțat",
+          "manual_hold": "Așteaptă după o schimbare manuală",
+          "failover": "Failover controller",
+          "no_data": "Nicio recomandare",
+          "no_switch": "Fără comutator de sursă"
+        }
       }
     },
     "binary_sensor": {
       "heat_pump_preferred": {
         "name": "Pompa de căldură preferată"
+      }
+    },
+    "switch": {
+      "control": {
+        "name": "Control"
+      }
+    },
+    "select": {
+      "mode": {
+        "name": "Mod",
+        "state": {
+          "auto": "Urmează planul",
+          "heat_pump": "Pompă de căldură",
+          "gas_boiler": "Centrală pe gaz"
+        }
       }
     }
   },

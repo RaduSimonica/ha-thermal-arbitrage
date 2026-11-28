@@ -7,7 +7,7 @@ Heat with the heat pump or with the gas boiler, whichever gives the cheaper kWh 
 - **Solar surplus:** energy that would go to the grid is priced at the sell price, so the heat pump runs on the sun when that pays.
 - **A plan you can chart:** one row per interval for the rest of today and tomorrow, using the hourly weather forecast, the solar forecast from the Energy dashboard and the house's usual load. It keeps minimum run times and a margin, so it does not flap.
 
-> **Beta, advice only.** This version never switches anything: it recommends a source and shows a plan. Acting on a heat source switch, a grid-loss failover and a hot-water boost are next (see the [roadmap](ROADMAP.md)). Please report what you find in the [issues](https://github.com/RaduSimonica/ha-thermal-arbitrage/issues) and attach the diagnostics file (*Settings → Devices & services → Heat Source Planner → three dots → Download diagnostics*).
+> **Beta.** Out of the box it only advises: it recommends a source and shows a plan. It sets your heat source switch only after you turn on its *Control* switch (see [Acting](#acting)). A grid-loss failover and a hot-water boost come later (see the [roadmap](ROADMAP.md)). Please report what you find in the [issues](https://github.com/RaduSimonica/ha-thermal-arbitrage/issues) and attach the diagnostics file (*Settings → Devices & services → Heat Source Planner → three dots → Download diagnostics*).
 
 ## Known limitations
 
@@ -19,6 +19,7 @@ Heat with the heat pump or with the gas boiler, whichever gives the cheaper kWh 
 - **The forecast surplus is an estimate:** solar forecast minus the house's average load for that hour of the day (weekdays and weekends apart, last four weeks), with the heat pump's own use taken out (set the heat pump power sensor). The car's charging stays in, as measured.
 - **Without a weather entity** the plan uses the outdoor temperature of now for every hour; without any temperature it uses the measured COP for every hour. With neither a temperature nor a measured COP the heat pump's cost is unknown: the gas costs still show, *Recommended source* lists what is `missing`, and a repair issue says what to set.
 - **Grid losses and hot-water demand are events**, not in the plan.
+- **A manual hold does not survive a restart.** After a restart the integration follows the plan (or the forced mode) again.
 
 ## Install
 
@@ -36,7 +37,8 @@ HACS → Custom repositories → add this repository as *Integration* → instal
 
 | Sensor | What it is for |
 |---|---|
-| Heat source switch, and what its *on* means | read only for now: what runs and since when |
+| Heat source switch, and what its *on* means | what runs and since when; the switch the integration sets when *Control* is on |
+| Controller failover active | while it is on, the integration leaves the switch alone |
 | Outdoor temperature, weather entity | the COP from the curve; the hourly forecast for the coming hours |
 | Measured COP, space heating and hot water | sets the COP now and scales the curve to it |
 | Grid power | the surplus now (negative = export, or tick *flip*) |
@@ -45,7 +47,7 @@ HACS → Custom repositories → add this repository as *Integration* → instal
 | Battery state of charge, capacity and reserve | whether the battery fills today (and tomorrow) anyway |
 | Battery power (positive = charging) | charging counts as surplus now on a day the battery fills |
 
-Everything can be changed later under *Configure*, which also has **Behaviour**: minimum run times (30 min heat pump, 15 min gas), and the margin: switch only when the other source is cheaper by at least 10 % **and** 0.02 per kWh of heat.
+Everything can be changed later under *Configure*, which also has **Behaviour**: minimum run times (30 min heat pump, 15 min gas), the margin (switch only when the other source is cheaper by at least 10 % **and** 0.02 per kWh of heat), and how long to wait after a manual change (2 h).
 
 ## How it decides
 
@@ -56,6 +58,17 @@ For each interval the cost of a kWh of heat is worked out for both sources. The 
 - The plan starts from the source that runs now (from the switch) and keeps it until the other is cheaper by the margin and the current one has run its minimum time.
 
 The plan is redone every 15 minutes and whenever the prices, the gas price or the switch change.
+
+## Acting
+
+The integration sets the heat source switch only while **`switch.heat_source_planner_control`** is on. It is off after installing; its state and the mode survive restarts.
+
+- It sets only the heat source switch, never the heat demand.
+- **`select.heat_source_planner_mode`**: `auto` follows the plan's choice for now (which keeps the minimum run times and the margin, so it does not flap); `heat_pump` or `gas_boiler` force that source.
+- **A manual change wins.** When you, or anything else, flip the heat source switch while *Control* is on, the integration leaves it alone for 2 hours (*Behaviour*), then follows the plan again. Choosing a mode ends the wait early. Its own changes are told apart from yours.
+- **The controller's failover wins.** While the *Controller failover active* sensor is on, the switch is left alone.
+- **No data, no change.** Without a recommendation (no price, no COP) it does nothing.
+- **`sensor.heat_source_planner_control_state`** says what it does: `off`, `following_plan`, `forced`, `manual_hold` (with `hold_until`), `failover`, `no_data`, `no_switch`; with `last_action` and when. The diagnostics file has the last 20 actions.
 
 ## Entities
 
