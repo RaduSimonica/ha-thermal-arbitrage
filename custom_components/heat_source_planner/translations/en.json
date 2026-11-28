@@ -64,6 +64,7 @@
         "data": {
           "heat_source_switch": "Heat source switch",
           "switch_on_means": "When the switch is on, the source is",
+          "failover_entity": "Controller failover active",
           "outdoor_temperature_entity": "Outdoor temperature",
           "weather_entity": "Weather (hourly forecast)",
           "cop_heating_entity": "Measured COP, space heating",
@@ -78,7 +79,8 @@
           "battery_power_entity": "Battery power"
         },
         "data_description": {
-          "heat_source_switch": "Read only: tells which source runs now and since when. This version never switches it.",
+          "heat_source_switch": "Tells which source runs now and since when. The integration sets it only while its *Control* switch is on.",
+          "failover_entity": "While this is on (the controller has moved to its backup source by itself), the integration leaves the heat source switch alone.",
           "cop_heating_entity": "A sensor with the heat pump's COP, best one that is always available (e.g. today's COP). It sets the COP now, and the curve is scaled to it for the coming hours.",
           "cop_dhw_entity": "The same for hot water.",
           "grid_power_entity": "Positive when importing, negative when exporting. Export is the surplus.",
@@ -177,6 +179,7 @@
         "data": {
           "heat_source_switch": "Heat source switch",
           "switch_on_means": "When the switch is on, the source is",
+          "failover_entity": "Controller failover active",
           "outdoor_temperature_entity": "Outdoor temperature",
           "weather_entity": "Weather (hourly forecast)",
           "cop_heating_entity": "Measured COP, space heating",
@@ -191,7 +194,8 @@
           "battery_power_entity": "Battery power"
         },
         "data_description": {
-          "heat_source_switch": "Read only: tells which source runs now and since when. This version never switches it.",
+          "heat_source_switch": "Tells which source runs now and since when. The integration sets it only while its *Control* switch is on.",
+          "failover_entity": "While this is on (the controller has moved to its backup source by itself), the integration leaves the heat source switch alone.",
           "cop_heating_entity": "A sensor with the heat pump's COP, best one that is always available (e.g. today's COP). It sets the COP now, and the curve is scaled to it for the coming hours.",
           "cop_dhw_entity": "The same for hot water.",
           "grid_power_entity": "Positive when importing, negative when exporting. Export is the surplus.",
@@ -209,7 +213,11 @@
           "min_run_heat_pump_min": "Minimum run time, heat pump",
           "min_run_gas_boiler_min": "Minimum run time, gas boiler",
           "margin_pct": "Switch only if cheaper by at least",
-          "margin_abs": "and by at least (per kWh of heat)"
+          "margin_abs": "and by at least (per kWh of heat)",
+          "manual_hold_hours": "After a manual change, wait"
+        },
+        "data_description": {
+          "manual_hold_hours": "When you (or anything else) flip the heat source switch while *Control* is on, the integration leaves it alone this long, then follows the plan again. Choosing a mode ends the wait early. 0 = no wait."
         }
       }
     },
@@ -295,11 +303,38 @@
             }
           }
         }
+      },
+      "control_state": {
+        "name": "Control state",
+        "state": {
+          "off": "Off (advice only)",
+          "following_plan": "Following the plan",
+          "forced": "Forced",
+          "manual_hold": "Waiting after a manual change",
+          "failover": "Controller failover",
+          "no_data": "No recommendation",
+          "no_switch": "No heat source switch"
+        }
       }
     },
     "binary_sensor": {
       "heat_pump_preferred": {
         "name": "Heat pump preferred"
+      }
+    },
+    "switch": {
+      "control": {
+        "name": "Control"
+      }
+    },
+    "select": {
+      "mode": {
+        "name": "Mode",
+        "state": {
+          "auto": "Follow the plan",
+          "heat_pump": "Heat pump",
+          "gas_boiler": "Gas boiler"
+        }
       }
     }
   },

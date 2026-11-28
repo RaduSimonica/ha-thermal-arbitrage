@@ -10,7 +10,7 @@ from homeassistant.helpers import issue_registry as ir
 from .const import DOMAIN, ISSUE_NO_COP_INPUT
 from .coordinator import HeatSourceCoordinator
 
-PLATFORMS = [Platform.SENSOR, Platform.BINARY_SENSOR]
+PLATFORMS = [Platform.SENSOR, Platform.BINARY_SENSOR, Platform.SELECT, Platform.SWITCH]
 
 type HeatSourceConfigEntry = ConfigEntry[HeatSourceCoordinator]
 

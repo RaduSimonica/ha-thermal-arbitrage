@@ -2,13 +2,16 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
+from collections import deque
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.core import Event, EventStateChangedData, HomeAssistant, State, callback
+from homeassistant.core import Context, Event, EventStateChangedData, HomeAssistant, State, callback
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.event import async_track_state_change_event, async_track_utc_time_change
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
@@ -23,11 +26,13 @@ from .const import (
     CONF_BUY_ENTITY,
     CONF_COP_DHW_ENTITY,
     CONF_COP_HEATING_ENTITY,
+    CONF_FAILOVER_ENTITY,
     CONF_GAS_PRICE_ENTITY,
     CONF_GRID_ENTITY,
     CONF_GRID_FLIP,
     CONF_HEAT_PUMP_KW,
     CONF_HEAT_PUMP_POWER_ENTITY,
+    CONF_HOLD_HOURS,
     CONF_HOUSE_ENTITY,
     CONF_OUTDOOR_ENTITY,
     CONF_PRICE_ENTITY,
@@ -44,9 +49,10 @@ from .const import (
     MISSING_PRICE,
     SOURCE_SENSORS,
 )
+from .control import MODE_AUTO, STATE_OFF, Decision, decide
 from .cop import CopModel, usable
 from .forecast import KEEP_DAYS, POWER_UNITS, LoadProfile, parse_hourly, temperature_at
-from .planner import RUNNING_KW, Interval, Settings, Step, next_change, plan, solar_surplus
+from .planner import REASON_NO_DATA, RUNNING_KW, Interval, Settings, Step, next_change, plan, solar_surplus
 from .prices import PricePoint, currency_of, local_day_bounds, parse_prices
 
 _LOGGER = logging.getLogger(__name__)
@@ -98,6 +104,15 @@ class HeatSourceCoordinator(DataUpdateCoordinator[PlanData]):
         self.solar_forecast: list[solar.Interval] = []
         self.has_solar_forecast = False
         self._warned: set[str] = set()
+        # Acting (the Control switch and the Mode select restore these when they are added)
+        self.control_enabled = False
+        self.mode = MODE_AUTO
+        self.hold_until: datetime | None = None
+        self.decision = Decision(STATE_OFF)
+        self.actions: deque[dict[str, Any]] = deque(maxlen=20)
+        self._own_contexts: deque[str] = deque(maxlen=20)
+        self._act_lock = asyncio.Lock()
+        self._control_listeners: list[Callable[[], None]] = []
 
     def _opt(self, key: str) -> Any:
         return self.options.get(key) or None
@@ -125,6 +140,7 @@ class HeatSourceCoordinator(DataUpdateCoordinator[PlanData]):
                 self.sell_entity if self.source_type == SOURCE_SENSORS else None,
                 self._opt(CONF_GAS_PRICE_ENTITY),
                 self._opt(CONF_SWITCH),
+                self._opt(CONF_FAILOVER_ENTITY),
             ) if e
         ]
         if watched:
@@ -137,13 +153,102 @@ class HeatSourceCoordinator(DataUpdateCoordinator[PlanData]):
         self.config_entry.async_on_unload(
             async_track_utc_time_change(self.hass, self._hourly, minute=5, second=30)
         )
+        self.config_entry.async_on_unload(self.async_add_listener(self._updated))
         self.has_solar_forecast = await solar.has_forecast(self.hass)
         await self.async_refresh()
         self.config_entry.async_create_background_task(self.hass, self._refresh_forecasts(), f"{DOMAIN} forecasts")
 
     @callback
-    def _changed(self, _event: Event[EventStateChangedData]) -> None:
+    def _changed(self, event: Event[EventStateChangedData]) -> None:
+        if event.data["entity_id"] == self._opt(CONF_SWITCH):
+            self._note_manual_flip(event)
         self.hass.async_create_task(self.async_refresh())
+
+    # -- acting ---------------------------------------------------------------------
+
+    @callback
+    def add_control_listener(self, listener: Callable[[], None]) -> Callable[[], None]:
+        self._control_listeners.append(listener)
+        return lambda: self._control_listeners.remove(listener)
+
+    @callback
+    def _control_changed(self) -> None:
+        for listener in list(self._control_listeners):
+            listener()
+
+    @callback
+    def _updated(self) -> None:
+        self.hass.async_create_task(self.async_act())
+
+    @callback
+    def _note_manual_flip(self, event: Event[EventStateChangedData]) -> None:
+        """Someone else flipped the switch: leave it alone for a while."""
+        old, new = event.data["old_state"], event.data["new_state"]
+        if old is None or new is None or old.state not in ("on", "off") or new.state not in ("on", "off"):
+            return
+        if old.state == new.state or new.context.id in self._own_contexts or not self.control_enabled:
+            return
+        hours = float(settings.get(self.options, CONF_HOLD_HOURS) or 0)
+        if hours <= 0:
+            return
+        now = dt_util.utcnow()
+        self.hold_until = now + timedelta(hours=hours)
+        self._log("manual_flip", self._source_of(new.state), now)
+        self._control_changed()
+
+    async def async_set_control(self, enabled: bool) -> None:
+        self.control_enabled = enabled
+        self.hold_until = None  # a fresh start
+        await self.async_act()
+
+    async def async_set_mode(self, mode: str) -> None:
+        self.mode = mode
+        self.hold_until = None  # choosing a mode ends a manual hold
+        await self.async_act()
+
+    def _source_of(self, switch_state: str) -> str:
+        on_means = settings.get(self.options, CONF_SWITCH_ON)
+        off_means = GAS_BOILER if on_means == HEAT_PUMP else HEAT_PUMP
+        return on_means if switch_state == "on" else off_means
+
+    def _log(self, action: str, source: str | None, now: datetime, reason: str | None = None) -> None:
+        self.actions.appendleft({"at": now.isoformat(), "action": action, "source": source, "reason": reason})
+
+    async def async_act(self) -> None:
+        """Set the heat source switch if the decision says so."""
+        async with self._act_lock:
+            now = dt_util.utcnow()
+            step = self.data.now if self.data else None
+            planned = step.source if step is not None and step.reason != REASON_NO_DATA else None
+            failover = self._is_on(self._opt(CONF_FAILOVER_ENTITY))
+            current, _ = self._current_source()
+            decision = decide(
+                enabled=self.control_enabled, mode=self.mode, planned=planned, current=current,
+                failover=failover, hold_until=self.hold_until, now=now,
+            )
+            if decision.target is not None:
+                entity = self._opt(CONF_SWITCH)
+                on_means = settings.get(self.options, CONF_SWITCH_ON)
+                context = Context()
+                self._own_contexts.append(context.id)
+                try:
+                    await self.hass.services.async_call(
+                        entity.split(".")[0], "turn_on" if decision.target == on_means else "turn_off",
+                        {"entity_id": entity}, blocking=True, context=context,
+                    )
+                except Exception:  # noqa: BLE001 - a failing switch must not stop the planner
+                    self._warn(f"switch:{entity}", f"Could not set {entity}")
+                    _LOGGER.debug("Setting %s failed", entity, exc_info=True)
+                else:
+                    reason = step.reason if decision.state != "forced" and step else decision.state
+                    self._log("switched", decision.target, now, reason)
+            if decision != self.decision or decision.target is not None:
+                self.decision = decision
+                self._control_changed()
+
+    def _is_on(self, entity_id: str | None) -> bool:
+        state = self.hass.states.get(entity_id or "")
+        return state is not None and state.state == "on"
 
     @callback
     def _tick(self, _now: datetime) -> None:
@@ -250,9 +355,7 @@ class HeatSourceCoordinator(DataUpdateCoordinator[PlanData]):
         state: State | None = self.hass.states.get(self._opt(CONF_SWITCH) or "")
         if state is None or state.state not in ("on", "off"):
             return None, None
-        on_means = settings.get(self.options, CONF_SWITCH_ON)
-        off_means = GAS_BOILER if on_means == HEAT_PUMP else HEAT_PUMP
-        return (on_means if state.state == "on" else off_means), state.last_changed
+        return self._source_of(state.state), state.last_changed
 
     def _gas_price(self) -> float:
         reading = self._number(self._opt(CONF_GAS_PRICE_ENTITY))

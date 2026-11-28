@@ -14,12 +14,13 @@ from homeassistant.components.sensor import (
     SensorStateClass,
 )
 from homeassistant.const import PERCENTAGE, UnitOfPower
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.util import dt as dt_util
 
 from . import HeatSourceConfigEntry
 from .const import HEAT_PUMP, SOURCES
+from .control import STATES
 from .coordinator import HeatSourceCoordinator, PlanData
 from .entity import HeatSourceEntity
 from .planner import Costs, Step
@@ -71,6 +72,7 @@ async def async_setup_entry(
         PlanSensor(coordinator),
         CheaperBySensor(coordinator, dhw=False),
         CheaperBySensor(coordinator, dhw=True),
+        ControlStateSensor(coordinator),
     ]
     entities += [CostSensor(coordinator, d) for d in COST_SENSORS]
     async_add_entities(entities)
@@ -154,6 +156,40 @@ class CheaperBySensor(HeatSourceEntity, SensorEntity):
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
         return {"source": self._now()[0]}
+
+
+class ControlStateSensor(HeatSourceEntity, SensorEntity):
+    """What the acting part does now, and what it did last."""
+
+    _attr_device_class = SensorDeviceClass.ENUM
+    _attr_options = list(STATES)
+    _attr_icon = "mdi:robot-outline"
+
+    def __init__(self, coordinator: HeatSourceCoordinator) -> None:
+        super().__init__(coordinator, "control_state")
+
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        self.async_on_remove(self.coordinator.add_control_listener(self._control_changed))
+
+    @callback
+    def _control_changed(self) -> None:
+        self.async_write_ha_state()
+
+    @property
+    def native_value(self) -> str:
+        return self.coordinator.decision.state
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        c = self.coordinator
+        last = c.actions[0] if c.actions else None
+        return {
+            "mode": c.mode,
+            "hold_until": _local(c.hold_until) if c.hold_until else None,
+            "last_action": f"{last['action']}: {last['source']}" if last else None,
+            "last_action_at": dt_util.as_local(dt_util.parse_datetime(last["at"])).isoformat() if last else None,
+        }
 
 
 class SurplusSensor(HeatSourceEntity, SensorEntity):
