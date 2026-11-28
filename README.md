@@ -30,7 +30,7 @@ HACS → Custom repositories → add this repository as *Integration* → instal
 1. **Electricity prices**, one of:
    - **Price series** (dynamic tariff): a sensor with a `prices` attribute ([price series contract](https://github.com/RaduSimonica/ha-opcom-pzu/blob/main/docs/price-series.md)), such as OPCOM PZU's *Upcoming prices*.
    - **Price sensors** (fixed tariff): a sensor with the buy price and an optional one with the sell price, per kWh with VAT. No such sensors yet? Create two first: *Settings → Devices & services → Helpers → Create helper → Number*, one per price.
-2. **Gas and heat pump:** gas price per kWh (a number, or a sensor such as an `input_number` you update with each invoice), boiler efficiency for heating and for hot water, COP curves (`-10: 2.2, 0: 3.2, 10: 4.4`), and the heat pump's electrical power while it runs.
+2. **Gas and heat pump:** gas price per kWh (a number, or a sensor such as an `input_number` you update with each invoice) and the boiler efficiency for heating and for hot water. Under *Advanced: heat pump* (collapsed, the defaults suit most users): the heat pump's efficiency (COP) at each outdoor temperature, for heating and hot water (`-10: 2.2, 0: 3.2, 10: 4.4` means 2.2 at -10 °C and so on), and about how much electricity it uses while running.
 3. **Sensors**, all optional, but give at least an outdoor temperature, a weather entity or a measured COP:
 
 | Sensor | What it is for |

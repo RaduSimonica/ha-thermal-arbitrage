@@ -2,6 +2,11 @@
 
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.2.0-snapshot.2] - 2026-11-28
+
+### Changed
+- The gas and heat pump page asks only for what every user knows (gas price, boiler efficiencies). The heat pump's efficiency curves and power sit in a collapsed *Advanced: heat pump* section, with the defaults filled in and texts that say what they mean in plain words.
+
 ## [0.2.0-snapshot.1] - 2026-11-28
 
 ### Added
