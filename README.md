@@ -2,7 +2,7 @@
 
 Heat with the heat pump or with the gas boiler: the heat pump while the sun shines, and otherwise whichever gives the cheaper kWh of heat. Built to burn as little gas as possible without paying much for it.
 
-- **Honest cost of heat:** heat pump = electricity price / COP (your heat pump's measured COP, or a curve against the outdoor temperature), gas boiler = gas price / efficiency. Space heating and hot water (DHW) are compared separately, because hot water lowers both the COP and the boiler's efficiency.
+- **Honest cost of heat:** heat pump = electricity price / COP (your heat pump's measured COP, or a curve against the outdoor temperature), gas boiler = gas price / efficiency. For space heating; hot water is not compared.
 - **Any electricity price:** a price series (for example [OPCOM PZU](https://github.com/RaduSimonica/ha-opcom-pzu)'s *Upcoming prices*, 15-minute intervals) or two sensors with the current buy and sell price (a fixed tariff).
 - **A greedy sun rule:** while the panels make at least 2 kW (settable; it ends below 75 % of that, so a cloud does not flip it), the heat pump runs, even if gas is cheaper. Measured now, no solar forecast, no battery model.
 - **Burn less gas for a little money:** `number.heat_source_planner_prefer_heat_pump_up_to` (0 % by default) lets the heat pump run while it costs at most that much more than gas. Change it on the fly from a dashboard.
@@ -14,7 +14,7 @@ Heat with the heat pump or with the gas boiler: the heat pump while the sun shin
 
 - **The COP comes from a curve you set**, outdoor temperature against COP, fitted to a measured COP if you give one. The defaults are typical for a low-temperature floor heating system. With a measured COP sensor the curve only gives the shape (how the COP changes with the temperature); learning the shape from history is on the roadmap.
 - **A measured COP sensor should always have a value.** A live COP that exists only while the heat pump runs, and jumps at start and stop, is a poor input: the planner needs a COP most when the heat pump is off. A daily COP (today's heat out / electricity in) works well. Readings outside 0.5 to 15 are ignored.
-- **The gas price and the efficiency must be on the same basis.** Romanian invoices bill the gross calorific value (PCS); on that basis a condensing boiler reaches about 90 to 97 % (figures above 100 % are on the net basis). Hot water at about 70 °C barely condenses, hence the separate, lower default.
+- **The gas price and the efficiency must be on the same basis.** Romanian invoices bill the gross calorific value (PCS); on that basis a condensing boiler reaches about 90 to 97 % (figures above 100 % are on the net basis).
 - **The sun rule is greedy on purpose: it trades a little money for less gas.** It does not know where the sun would otherwise go. If it would be exported (sell 0.8, COP 3), the heat pump is about 20 % cheaper than gas; if it would charge the battery for the evening (buy 1.31), it costs about 30 % more for those hours; in the cold (COP 2.2) more. Raise *There is sun from* to run on the sun less often.
 - **The sun is measured now, never forecast.** The plan for the coming hours assumes no sun: it shows what happens on grid power, and the sun switches to the heat pump when it is really there. (Solar forecasts were too far off: on 29 Nov 2026 the panels made twice the forecast, and the next day's forecast changed by a third within hours.)
 - **The costs and *Cheaper by* are at the buy price.** While the heat pump runs on the sun they can still say gas is cheaper; the *reason* `sun` says why it runs.
@@ -33,7 +33,7 @@ HACS → Custom repositories → add this repository as *Integration* → instal
 1. **Electricity prices**, one of:
    - **Price series** (dynamic tariff): a sensor with a `prices` attribute ([price series contract](https://github.com/RaduSimonica/ha-opcom-pzu/blob/main/docs/price-series.md)), such as OPCOM PZU's *Upcoming prices*.
    - **Price sensors** (fixed tariff): a sensor with the buy price and an optional one with the sell price, per kWh with VAT. No such sensors yet? Create two first: *Settings → Devices & services → Helpers → Create helper → Number*, one per price.
-2. **Gas and heat pump:** gas price per kWh (a number, or a sensor such as an `input_number` you update with each invoice) and the boiler efficiency for heating and for hot water. Under *Advanced: heat pump* (collapsed, the defaults suit most users): the heat pump's efficiency (COP) at each outdoor temperature, for heating and hot water (`-10: 2.2, 0: 3.2, 10: 4.4` means 2.2 at -10 °C and so on).
+2. **Gas and heat pump:** gas price per kWh (a number, or a sensor such as an `input_number` you update with each invoice) and the boiler efficiency. Under *Advanced: heat pump* (collapsed, the defaults suit most users): the heat pump's efficiency (COP) at each outdoor temperature (`-10: 2.2, 0: 3.2, 10: 4.4` means 2.2 at -10 °C and so on).
 3. **Sensors**, all optional, but give at least an outdoor temperature, a weather entity or a measured COP:
 
 | Sensor | What it is for |
@@ -42,7 +42,7 @@ HACS → Custom repositories → add this repository as *Integration* → instal
 | Grid connection, and the state that means connected | gas when the grid is lost (default connected state `grid`; `on` for a binary sensor) |
 | Controller running on its own | a sensor that is on while the heating controller runs by itself (e.g. after losing contact with Home Assistant, until it hands control back); meanwhile the integration leaves the switch alone |
 | Outdoor temperature, weather entity | the COP from the curve; the hourly forecast for the coming hours |
-| Measured COP, space heating and hot water | sets the COP now and scales the curve to it |
+| Measured COP (best one that always has a value, e.g. today's COP) | sets the COP now and scales the curve to it |
 | Solar power | what the panels make now (all of them): is there sun? |
 
 Everything can be changed later under *Configure*, which also has **Behaviour**: minimum run times (30 min heat pump, 15 min gas), the margin (leave gas for the heat pump by price only when it is cheaper by at least 10 % **and** 0.02 per kWh of heat), the sun rule (sun from 2 kW), how long to wait after a manual change (2 h), and the grid-loss failover: gas after 5 min without the grid, back to the plan after 30 min of stable grid, and whether a lost grid beats a manual change and a forced heat pump (on).
@@ -76,14 +76,13 @@ The integration sets the heat source switch only while **`switch.heat_source_pla
 
 | Entity | What it shows |
 |---|---|
-| `sensor.heat_source_planner_recommended_source` | `heat_pump` or `gas_boiler`, with `reason` (`cheaper`, `sun`, `preferred`, `margin`, `min_run_time`, `no_data`), `sun` (the sun shines enough now), what runs now and since when, which is cheaper for hot water, and `missing` (`electricity_price`, `cop`) when there is no recommendation |
-| `sensor.heat_source_planner_cheaper_by`, `..._dhw_cheaper_by` | how much cheaper the cheaper source is now, in % of the dearer one (100 % = free), at the buy price, with attribute `source`: *gas 31 % cheaper* |
+| `sensor.heat_source_planner_recommended_source` | `heat_pump` or `gas_boiler`, with `reason` (`cheaper`, `sun`, `preferred`, `margin`, `min_run_time`, `no_data`), `sun` (the sun shines enough now), what runs now and since when, and `missing` (`electricity_price`, `cop`) when there is no recommendation |
+| `sensor.heat_source_planner_cheaper_by` | how much cheaper the cheaper source is now, in % of the dearer one (100 % = free), at the buy price, with attribute `source`: *gas 31 % cheaper* |
 | `number.heat_source_planner_prefer_heat_pump_up_to` | the heat pump counts as cheaper while it costs at most this % more than gas (0-100, survives restarts) |
 | `binary_sensor.heat_source_planner_heat_pump_preferred` | on when the heat pump is recommended |
-| `sensor.heat_source_planner_heat_pump_heat_cost`, `..._gas_boiler_heat_cost` | cost of a kWh of heat now, space heating |
-| `sensor.heat_source_planner_heat_pump_dhw_cost`, `..._gas_boiler_dhw_cost` | the same for hot water |
+| `sensor.heat_source_planner_heat_pump_heat_cost`, `..._gas_boiler_heat_cost` | cost of a kWh of heat now |
 | `sensor.heat_source_planner_electricity_price` | the buy price now |
-| `sensor.heat_source_planner_cop_heating`, `..._cop_dhw` | COP now |
+| `sensor.heat_source_planner_cop` | COP now (`..._cop_heating` on installs from before 0.4.0) |
 | `sensor.heat_source_planner_break_even_cop`, `..._break_even_price` | the COP, or the electricity price, at which both sources cost the same |
 | `sensor.heat_source_planner_next_change` | when the plan expects the other source, with which and why |
 | `sensor.heat_source_planner_plan` | number of planned switches; attribute `plan` with the rows below |
@@ -99,15 +98,10 @@ Each plan row:
   sell: 0.9
   outdoor_temp: 4.5
   cop: 3.74
-  cop_dhw: 2.86
   heat_pump_cost: 0.3513    # per kWh of heat, at the buy price
   gas_boiler_cost: 0.3337
-  heat_pump_dhw_cost: 0.4594
-  gas_boiler_dhw_cost: 0.3729
-  dhw_cheaper: gas_boiler
-  cheaper: gas_boiler       # space heating, at the buy price: the sun is why it is the heat pump
+  cheaper: gas_boiler       # at the buy price: the sun is why it is the heat pump
   cheaper_by: 5.0           # % of the dearer source
-  dhw_cheaper_by: 18.8
   sun: true                 # measured: only in the row of now
 ```
 

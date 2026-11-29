@@ -41,9 +41,7 @@ REASONS = (REASON_CHEAPER, REASON_SUN, REASON_PREFERRED, REASON_MARGIN, REASON_M
 class Settings:
     gas_price: float  # per kWh, same basis as the efficiencies
     efficiency_heating: float  # 0..1.2
-    efficiency_dhw: float
     cop_heating: CopCurve
-    cop_dhw: CopCurve
     min_run_heat_pump: timedelta
     min_run_gas: timedelta
     margin_pct: float  # e.g. 10 for 10 %
@@ -60,7 +58,6 @@ class Interval:
     temperature: float | None  # outdoor °C
     sun: bool = False  # the sun shines enough (measured now; never in the future)
     cop: float | None = None  # when known (measured or fitted); otherwise from the curve and the temperature
-    cop_dhw: float | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -69,11 +66,8 @@ class Costs:
 
     electricity: float | None  # the buy price
     cop: float | None
-    cop_dhw: float | None
-    heat_pump: float | None  # per kWh of heat, space heating
+    heat_pump: float | None  # per kWh of heat
     gas_boiler: float
-    heat_pump_dhw: float | None
-    gas_boiler_dhw: float
 
     @property
     def cheaper(self) -> str | None:
@@ -82,19 +76,9 @@ class Costs:
         return HEAT_PUMP if self.heat_pump < self.gas_boiler else GAS_BOILER
 
     @property
-    def cheaper_dhw(self) -> str | None:
-        if self.heat_pump_dhw is None:
-            return None
-        return HEAT_PUMP if self.heat_pump_dhw < self.gas_boiler_dhw else GAS_BOILER
-
-    @property
     def cheaper_by(self) -> float | None:
         """How much cheaper the cheaper source is, in % of the dearer one."""
         return _cheaper_by(self.heat_pump, self.gas_boiler)
-
-    @property
-    def cheaper_by_dhw(self) -> float | None:
-        return _cheaper_by(self.heat_pump_dhw, self.gas_boiler_dhw)
 
     @property
     def break_even_cop(self) -> float | None:
@@ -134,15 +118,11 @@ def costs(interval: Interval, settings: Settings) -> Costs:
     """What a kWh of heat costs from each source in this interval (heat pump: None without data)."""
     buy = interval.buy
     cop = _cop(interval.cop, settings.cop_heating, interval.temperature)
-    cop_dhw = _cop(interval.cop_dhw, settings.cop_dhw, interval.temperature)
     return Costs(
         electricity=buy,
         cop=cop,
-        cop_dhw=cop_dhw,
         heat_pump=buy / cop if buy is not None and cop else None,
         gas_boiler=settings.gas_price / settings.efficiency_heating,
-        heat_pump_dhw=buy / cop_dhw if buy is not None and cop_dhw else None,
-        gas_boiler_dhw=settings.gas_price / settings.efficiency_dhw,
     )
 
 

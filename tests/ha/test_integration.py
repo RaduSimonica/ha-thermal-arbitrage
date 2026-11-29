@@ -37,8 +37,7 @@ async def test_fixed_prices_choose_gas(hass: HomeAssistant, sensors_entry, freez
     assert state.state == "gas_boiler" and state.attributes["reason"] == "cheaper"
     assert value(hass, "sensor.heat_source_planner_gas_boiler_heat_cost") == pytest.approx(0.317 / 0.95, abs=1e-4)
     assert value(hass, "sensor.heat_source_planner_heat_pump_heat_cost") == pytest.approx(1.49 / 3.8, abs=1e-4)
-    assert value(hass, "sensor.heat_source_planner_gas_boiler_dhw_cost") == pytest.approx(0.317 / 0.85, abs=1e-4)
-    assert value(hass, "sensor.heat_source_planner_cop_heating") == pytest.approx(3.8)
+    assert value(hass, "sensor.heat_source_planner_cop") == pytest.approx(3.8)
     assert value(hass, "sensor.heat_source_planner_break_even_cop") == pytest.approx(1.49 / (0.317 / 0.95), abs=0.01)
     cost = hass.states.get("sensor.heat_source_planner_gas_boiler_heat_cost")
     assert cost.attributes["unit_of_measurement"] == "RON/kWh"
@@ -185,17 +184,33 @@ async def test_the_quarter_hour_tick_moves_the_plan(hass, sensors_entry, freezer
     assert hass.states.get(PLAN).attributes["plan"][0]["start"] == "2026-11-28T12:15:00+02:00"
 
 
+async def test_entities_of_earlier_versions_are_removed(hass, sensors_entry, freezer):
+    from homeassistant.helpers import entity_registry as er
+
+    from custom_components.heat_source_planner.const import DOMAIN
+
+    registry = er.async_get(hass)
+    old = registry.async_get_or_create("sensor", DOMAIN, f"{sensors_entry.entry_id}_surplus", config_entry=sensors_entry)
+    keep = registry.async_get_or_create(
+        "sensor", DOMAIN, f"{sensors_entry.entry_id}_cheaper_by", config_entry=sensors_entry
+    )
+    freezer.move_to(NOW)
+    set_prices(hass)
+    set_outdoor(hass, 5)
+    await setup(hass, sensors_entry)
+    assert registry.async_get(old.entity_id) is None
+    assert registry.async_get(keep.entity_id) is not None
+
+
 async def test_cheaper_by_sensors(hass, sensors_entry, freezer):
     freezer.move_to(NOW)
     set_prices(hass, 1.49, 0.59)
-    set_outdoor(hass, 5)  # COP 3.8 heating, 2.9 hot water
+    set_outdoor(hass, 5)  # COP 3.8
     await setup(hass, sensors_entry)
     state = hass.states.get("sensor.heat_source_planner_cheaper_by")
     hp, gas = 1.49 / 3.8, 0.317 / 0.95
     assert state.attributes["source"] == "gas_boiler" and state.attributes["icon"] == "mdi:fire"
     assert float(state.state) == pytest.approx((hp - gas) / hp * 100, abs=0.05)
-    dhw = hass.states.get("sensor.heat_source_planner_dhw_cheaper_by")
-    assert dhw.attributes["source"] == "gas_boiler"
     row = hass.states.get(PLAN).attributes["plan"][0]
     assert row["cheaper"] == "gas_boiler" and row["cheaper_by"] == pytest.approx((hp - gas) / hp * 100, abs=0.05)
 
@@ -218,7 +233,7 @@ async def test_a_measured_cop_works_without_any_temperature(hass, sensors_entry,
     hass.states.async_set("sensor.cop", "5.0")
     hass.config_entries.async_update_entry(sensors_entry, options={"cop_heating_entity": "sensor.cop"})
     await setup(hass, sensors_entry)
-    assert value(hass, "sensor.heat_source_planner_cop_heating") == 5.0
+    assert value(hass, "sensor.heat_source_planner_cop") == 5.0
     assert value(hass, "sensor.heat_source_planner_heat_pump_heat_cost") == pytest.approx(1.49 / 5.0, abs=1e-4)
     assert hass.states.get(RECOMMENDED).state == "heat_pump"
     rows = hass.states.get(PLAN).attributes["plan"]
@@ -246,7 +261,7 @@ async def test_an_unbelievable_cop_reading_falls_back_to_the_curve(hass, sensors
     hass.states.async_set("sensor.cop", "0")  # a daily COP just after midnight
     with_options(hass, sensors_entry, cop_heating_entity="sensor.cop")
     await setup(hass, sensors_entry)
-    assert value(hass, "sensor.heat_source_planner_cop_heating") == pytest.approx(3.8)
+    assert value(hass, "sensor.heat_source_planner_cop") == pytest.approx(3.8)
 
 
 async def test_a_repair_issue_says_when_nothing_can_give_a_cop(hass, sensors_entry, freezer):

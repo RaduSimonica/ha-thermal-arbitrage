@@ -2,6 +2,14 @@
 
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.4.0-snapshot.4] - 2026-11-29
+
+### Changed (breaking)
+- **Hot water is no longer compared.** The decision is for space heating only and the heating controller does not switch hot water apart, so the hot water curve, the boiler's hot water efficiency, the measured hot water COP and the sensors `heat_pump_dhw_cost`, `gas_boiler_dhw_cost`, `dhw_cheaper_by` and `cop_dhw` are gone (with `dhw_cheaper` and the hot water fields of the plan rows; the settings are dropped when the options are saved). The COP sensor is now called *COP* (`sensor.heat_source_planner_cop` on new installs; existing ones keep their entity ID).
+
+### Fixed
+- Entities that the integration no longer has (*Surplus* and the hot water sensors) are removed from the entity registry at start-up instead of staying as unavailable.
+
 ## [0.4.0-snapshot.3] - 2026-11-29
 
 A much simpler decision: the heat pump while the sun shines, otherwise the cheaper source. No solar forecast, no battery model.

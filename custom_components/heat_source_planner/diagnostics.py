@@ -29,9 +29,7 @@ async def async_get_config_entry_diagnostics(hass: HomeAssistant, entry: HeatSou
         "settings": {
             "gas_price": data.gas_price,
             "efficiency_heating": cfg.efficiency_heating,
-            "efficiency_dhw": cfg.efficiency_dhw,
             "cop_heating": cfg.cop_heating.text(),
-            "cop_dhw": cfg.cop_dhw.text(),
             "min_run_heat_pump_min": cfg.min_run_heat_pump.total_seconds() / 60,
             "min_run_gas_min": cfg.min_run_gas.total_seconds() / 60,
             "margin_pct": cfg.margin_pct,

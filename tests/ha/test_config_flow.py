@@ -4,7 +4,7 @@ import pytest
 from homeassistant.config_entries import SOURCE_USER
 from homeassistant.data_entry_flow import FlowResultType
 
-from custom_components.heat_source_planner.const import DEFAULT_COP_DHW, DEFAULT_COP_HEATING, DOMAIN
+from custom_components.heat_source_planner.const import DEFAULT_COP_HEATING, DOMAIN
 
 from .conftest import (
     BUY,
@@ -19,11 +19,10 @@ from .conftest import (
 )
 
 SOLAR = "sensor.solar"
-PUMP = {"cop_curve_heating": DEFAULT_COP_HEATING, "cop_curve_dhw": DEFAULT_COP_DHW}
+PUMP = {"cop_curve_heating": DEFAULT_COP_HEATING}
 HEAT = {
     "gas_price": 0.317,
     "boiler_efficiency_heating_pct": 95,
-    "boiler_efficiency_dhw_pct": 85,
     "heat_pump": PUMP,  # the collapsed section
 }
 
@@ -54,7 +53,7 @@ async def test_user_flow_with_price_sensors(hass):
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert result["data"] == {"price_source": "sensors", "buy_price_entity": BUY, "sell_price_entity": SELL}
     assert result["options"]["cop_curve_heating"] == "0: 3, 10: 4"  # stored tidy, out of the section
-    assert result["options"]["cop_curve_dhw"] == DEFAULT_COP_DHW and "heat_pump" not in result["options"]
+    assert "heat_pump" not in result["options"]
     assert result["options"]["outdoor_temperature_entity"] == OUTDOOR
     assert result["options"]["cop_heating_entity"] == "sensor.cop"
 
@@ -96,8 +95,8 @@ async def test_bad_cop_curve_is_refused(hass):
     set_prices(hass)
     result = await _start(hass, "source_sensors")
     result = await hass.config_entries.flow.async_configure(result["flow_id"], {"buy_price_entity": BUY})
-    result = await hass.config_entries.flow.async_configure(result["flow_id"], heat(cop_curve_dhw="warm: 3"))
-    assert result["type"] is FlowResultType.FORM and result["errors"] == {"base": "bad_cop_curve_dhw"}
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], heat(cop_curve_heating="warm: 3"))
+    assert result["type"] is FlowResultType.FORM and result["errors"] == {"base": "bad_cop_curve_heating"}
 
 
 async def test_options_pages_save_only_at_the_end(hass, sensors_entry):
@@ -156,15 +155,15 @@ async def test_options_heat_page_rejects_a_bad_curve(hass, sensors_entry):
 
 async def test_options_heat_page_shows_the_saved_values_inside_the_section(hass, sensors_entry):
     set_prices(hass)
-    hass.config_entries.async_update_entry(sensors_entry, options={"cop_curve_dhw": "0: 2.5"})
+    hass.config_entries.async_update_entry(sensors_entry, options={"cop_curve_heating": "0: 2.5"})
     await setup(hass, sensors_entry)
     flow = await hass.config_entries.options.async_init(sensors_entry.entry_id)
     form = await hass.config_entries.options.async_configure(flow["flow_id"], {"next_step_id": "heat"})
     pump = next(v for k, v in form["data_schema"].schema.items() if str(k) == "heat_pump")
     suggested = {str(k): (k.description or {}).get("suggested_value") for k in pump.schema.schema}
     assert suggested == {
-        "cop_curve_heating": DEFAULT_COP_HEATING, "cop_curve_dhw": "0: 2.5",
+        "cop_curve_heating": "0: 2.5",
     }
-    await hass.config_entries.options.async_configure(flow["flow_id"], heat(cop_curve_dhw="0: 2.7"))
+    await hass.config_entries.options.async_configure(flow["flow_id"], heat(cop_curve_heating="0: 2.7"))
     await hass.config_entries.options.async_configure(flow["flow_id"], {"next_step_id": "finish"})
-    assert sensors_entry.options["cop_curve_dhw"] == "0: 2.7"
+    assert sensors_entry.options["cop_curve_heating"] == "0: 2.7"
