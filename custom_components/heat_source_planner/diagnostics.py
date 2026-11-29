@@ -41,10 +41,10 @@ async def async_get_config_entry_diagnostics(hass: HomeAssistant, entry: HeatSou
         "running_since": data.since.isoformat() if data.since else None,
         "unit": data.unit,
         "inputs": data.inputs,
-        "has_solar_forecast": coordinator.has_solar_forecast,
         "control": {
             "enabled": coordinator.control_enabled,
             "mode": coordinator.mode,
+            "prefer_heat_pump_pct": coordinator.prefer_pct,
             "state": coordinator.decision.state,
             "hold_until": coordinator.hold_until.isoformat() if coordinator.hold_until else None,
             "grid": {

@@ -13,7 +13,7 @@ from homeassistant.components.sensor import (
     SensorEntityDescription,
     SensorStateClass,
 )
-from homeassistant.const import PERCENTAGE, UnitOfPower
+from homeassistant.const import PERCENTAGE
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.util import dt as dt_util
@@ -67,7 +67,6 @@ async def async_setup_entry(
     coordinator = entry.runtime_data
     entities: list[SensorEntity] = [
         RecommendedSourceSensor(coordinator),
-        SurplusSensor(coordinator),
         NextChangeSensor(coordinator),
         PlanSensor(coordinator),
         CheaperBySensor(coordinator, dhw=False),
@@ -122,6 +121,7 @@ class RecommendedSourceSensor(HeatSourceEntity, SensorEntity):
             "running_now": d.current,
             "running_since": _local(d.since) if d.since else None,
             "dhw_cheaper": step.costs.cheaper_dhw if step else None,
+            "sun": d.sun,
             "missing": d.missing,
         }
 
@@ -194,22 +194,6 @@ class ControlStateSensor(HeatSourceEntity, SensorEntity):
         }
 
 
-class SurplusSensor(HeatSourceEntity, SensorEntity):
-    """Power that would go to the grid now if the heat pump were off."""
-
-    _attr_device_class = SensorDeviceClass.POWER
-    _attr_state_class = SensorStateClass.MEASUREMENT
-    _attr_native_unit_of_measurement = UnitOfPower.KILO_WATT
-    _attr_suggested_display_precision = 2
-
-    def __init__(self, coordinator: HeatSourceCoordinator) -> None:
-        super().__init__(coordinator, "surplus")
-
-    @property
-    def native_value(self) -> float | None:
-        return _round(self.coordinator.data.surplus_kw, 3)
-
-
 class NextChangeSensor(HeatSourceEntity, SensorEntity):
     """When the plan expects the other source to take over."""
 
@@ -238,7 +222,6 @@ def plan_row(step: Step) -> dict[str, Any]:
         "reason": step.reason,
         "buy": _round(iv.buy),
         "sell": _round(iv.sell),
-        "electricity": _round(c.electricity) if c else None,
         "outdoor_temp": _round(iv.temperature, 1),
         "cop": _round(c.cop, 2) if c else None,
         "cop_dhw": _round(c.cop_dhw, 2) if c else None,
@@ -250,7 +233,7 @@ def plan_row(step: Step) -> dict[str, Any]:
         "cheaper": c.cheaper if c else None,
         "cheaper_by": _round(c.cheaper_by, 1) if c else None,
         "dhw_cheaper_by": _round(c.cheaper_by_dhw, 1) if c else None,
-        "surplus_kw": _round(iv.surplus_kw, 3),
+        "sun": iv.sun,
     }
 
 

@@ -2,6 +2,21 @@
 
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.4.0-snapshot.3] - 2026-11-29
+
+A much simpler decision: the heat pump while the sun shines, otherwise the cheaper source. No solar forecast, no battery model.
+
+### Added
+- **`number.heat_source_planner_prefer_heat_pump_up_to`** (0 % by default, survives restarts): the heat pump counts as cheaper while it costs at most this much more than gas, to burn less gas for a little money. Reason `preferred`. At a buy price of 1.31 and 15 % it runs from a COP of about 3.4, so on mild days without sun too.
+
+### Changed (breaking)
+- **While there is sun the heat pump runs, whatever the cost (greedy, to burn as little gas as possible); otherwise the cheaper source at the buy price.** Sun = *Solar power* at least *There is sun from* (2 kW, *Behaviour*), until it falls below 75 % of that, so a cloud does not flip it. The sun is measured now: the plan for the coming hours assumes none. The reason is `sun` (was `solar_surplus`); *Recommended source* and the plan rows get `sun`.
+- **The margin applies only to going to the heat pump by price.** Gas comes back as soon as it is cheaper (after the minimum run time), also when the sun goes. Before, a heat pump within 10 % of gas kept running.
+- The heat pump's electricity is always the buy price: costs, *Cheaper by* and break-even are at the buy price.
+- **Removed:** the surplus (grid power, heat pump power, battery state of charge and power), the solar forecast from the Energy dashboard, the learned house load, the battery simulation, today's solar correction and the live follow; the settings *Grid power*, *flip*, *Heat pump power*, *House power*, *Battery state of charge*, *capacity*, *reserve*, *Battery power* and the heat pump's typical power (dropped when the options are saved). *Solar power* stays and is now what tells whether there is sun. `sensor.heat_source_planner_surplus` is gone (delete it under *Entities* if it stays as unavailable); the plan rows lose `surplus_kw` and `electricity`. The integration no longer needs the recorder.
+
+Why: the solar forecast was too far off to plan on (twice too low on 29 Nov 2026, and the next day's forecast fell from 31 to 22 kWh within five hours, so a planned heat pump run appeared and disappeared), and the battery model added guesses on top. Over 26-29 Nov 2026 the sun rule would have run the heat pump 4-6.5 hours on each sunny day; at about COP 3 on YellowGrid that is some 20 % cheaper than gas when the sun would have been exported and some 30 % dearer when it would have charged the battery for the evening.
+
 ## [0.4.0-snapshot.2] - 2026-11-29
 
 ### Added

@@ -47,13 +47,11 @@
             "description": "Lasă-le cum sunt dacă nu cunoști datele pompei tale de căldură.",
             "data": {
               "cop_curve_heating": "Eficiența după temperatura exterioară, încălzire",
-              "cop_curve_dhw": "Eficiența după temperatura exterioară, apă caldă",
-              "heat_pump_power_kw": "Consumul electric în funcționare"
+              "cop_curve_dhw": "Eficiența după temperatura exterioară, apă caldă"
             },
             "data_description": {
               "cop_curve_heating": "Câți kWh de căldură face pompa din 1 kWh de energie electrică (COP-ul ei) la fiecare temperatură exterioară: `0: 3.2` înseamnă 3,2 la 0 °C. Scade când e frig. Valorile implicite se potrivesc unei pompe obișnuite cu încălzire în pardoseală. Cu un senzor de *COP măsurat*, aceasta arată doar cât de mult crește sau scade cu temperatura, deci valorile implicite sunt de obicei bune.",
-              "cop_curve_dhw": "La fel pentru prepararea apei calde, unde e mai mică pentru că apa trebuie să fie mai fierbinte.",
-              "heat_pump_power_kw": "Cam cât consumă pompa când încălzește, în kW. Folosit doar pentru a aprecia dacă surplusul solar o poate acoperi cât timp e oprită; când funcționează, senzorul *puterea pompei de căldură* dă valoarea reală."
+              "cop_curve_dhw": "La fel pentru prepararea apei calde, unde e mai mică pentru că apa trebuie să fie mai fierbinte."
             }
           }
         }
@@ -71,15 +69,7 @@
           "weather_entity": "Vremea (prognoză orară)",
           "cop_heating_entity": "COP măsurat, încălzire",
           "cop_dhw_entity": "COP măsurat, apă caldă",
-          "grid_power_entity": "Puterea din rețea",
-          "solar_power_entity": "Puterea solară",
-          "grid_power_flip": "Senzorul de rețea arată exportul ca pozitiv",
-          "heat_pump_power_entity": "Puterea pompei de căldură",
-          "house_power_entity": "Puterea casei (toată casa)",
-          "battery_soc_entity": "Nivelul de încărcare al bateriei",
-          "battery_capacity_kwh": "Capacitatea bateriei",
-          "battery_reserve_pct": "Rezerva bateriei",
-          "battery_power_entity": "Puterea bateriei"
+          "solar_power_entity": "Puterea solară"
         },
         "data_description": {
           "heat_source_switch": "Arată ce sursă funcționează acum și de când. Integrarea îl comută doar cât timp comutatorul ei *Control* e pornit.",
@@ -88,13 +78,7 @@
           "failover_entity": "Un senzor pornit cât timp controllerul de încălzire funcționează singur (de exemplu după ce a pierdut legătura cu Home Assistant, până predă controlul înapoi). Între timp integrarea nu atinge comutatorul sursei de căldură.",
           "cop_heating_entity": "Un senzor cu COP-ul pompei de căldură, ideal unul mereu disponibil (de ex. COP-ul de azi). Dă COP-ul de acum, iar curba e scalată după el pentru orele următoare.",
           "cop_dhw_entity": "La fel pentru apa caldă.",
-          "grid_power_entity": "Pozitiv la consum din rețea, negativ la export. Exportul este surplusul.",
-          "solar_power_entity": "Cât produc panourile acum (toate). Prognoza solară poate greși mult: restul zilei de azi e scalat după cât a greșit până acum azi (are nevoie de statistici pe termen lung), iar ora următoare urmează această valoare.",
-          "heat_pump_power_entity": "Ca puterea pompei de căldură să nu fie socotită împotriva ei, acum și în consumul învățat al casei.",
-          "house_power_entity": "Învățată din istoric (are nevoie de statistici pe termen lung), fără pompa de căldură, pentru a prognoza surplusul împreună cu prognoza solară din panoul Energie.",
-          "battery_soc_entity": "Cu capacitatea, prognoza urmărește bateria: într-o zi în care se umple oricum, soarele folosit de pompă ar fi fost doar exportat mai târziu, deci contează ca surplus; într-o zi în care nu se umple, soarele e păstrat pentru seară.",
-          "battery_reserve_pct": "Nivelul sub care bateria nu se descarcă.",
-          "battery_power_entity": "Pozitivă la încărcare. Încărcarea contează ca surplus acum într-o zi în care bateria se umple oricum."
+          "solar_power_entity": "Cât produc panourile acum (toate). Cât timp e peste *Este soare de la* (Comportament) pompa funcționează, oricât ar costa. Măsurat acum: planul pentru orele următoare nu presupune soare."
         }
       }
     },
@@ -168,20 +152,18 @@
             "description": "Lasă-le cum sunt dacă nu cunoști datele pompei tale de căldură.",
             "data": {
               "cop_curve_heating": "Eficiența după temperatura exterioară, încălzire",
-              "cop_curve_dhw": "Eficiența după temperatura exterioară, apă caldă",
-              "heat_pump_power_kw": "Consumul electric în funcționare"
+              "cop_curve_dhw": "Eficiența după temperatura exterioară, apă caldă"
             },
             "data_description": {
               "cop_curve_heating": "Câți kWh de căldură face pompa din 1 kWh de energie electrică (COP-ul ei) la fiecare temperatură exterioară: `0: 3.2` înseamnă 3,2 la 0 °C. Scade când e frig. Valorile implicite se potrivesc unei pompe obișnuite cu încălzire în pardoseală. Cu un senzor de *COP măsurat*, aceasta arată doar cât de mult crește sau scade cu temperatura, deci valorile implicite sunt de obicei bune.",
-              "cop_curve_dhw": "La fel pentru prepararea apei calde, unde e mai mică pentru că apa trebuie să fie mai fierbinte.",
-              "heat_pump_power_kw": "Cam cât consumă pompa când încălzește, în kW. Folosit doar pentru a aprecia dacă surplusul solar o poate acoperi cât timp e oprită; când funcționează, senzorul *puterea pompei de căldură* dă valoarea reală."
+              "cop_curve_dhw": "La fel pentru prepararea apei calde, unde e mai mică pentru că apa trebuie să fie mai fierbinte."
             }
           }
         }
       },
       "sensors": {
         "title": "Senzori",
-        "description": "Toți sunt opționali, dar costul pompei de căldură are nevoie de un COP: dă o temperatură exterioară, o entitate meteo sau un COP măsurat. Fără senzorul de rețea surplusul nu e folosit; fără o entitate meteo, planul folosește temperatura exterioară de acum pentru toate orele.",
+        "description": "Toți sunt opționali, dar costul pompei de căldură are nevoie de un COP: dă o temperatură exterioară, o entitate meteo sau un COP măsurat. Fără senzorul de putere solară soarele nu e folosit; fără o entitate meteo, planul folosește temperatura exterioară de acum pentru toate orele.",
         "data": {
           "heat_source_switch": "Comutatorul sursei de căldură",
           "switch_on_means": "Când comutatorul e pornit, sursa este",
@@ -192,15 +174,7 @@
           "weather_entity": "Vremea (prognoză orară)",
           "cop_heating_entity": "COP măsurat, încălzire",
           "cop_dhw_entity": "COP măsurat, apă caldă",
-          "grid_power_entity": "Puterea din rețea",
-          "solar_power_entity": "Puterea solară",
-          "grid_power_flip": "Senzorul de rețea arată exportul ca pozitiv",
-          "heat_pump_power_entity": "Puterea pompei de căldură",
-          "house_power_entity": "Puterea casei (toată casa)",
-          "battery_soc_entity": "Nivelul de încărcare al bateriei",
-          "battery_capacity_kwh": "Capacitatea bateriei",
-          "battery_reserve_pct": "Rezerva bateriei",
-          "battery_power_entity": "Puterea bateriei"
+          "solar_power_entity": "Puterea solară"
         },
         "data_description": {
           "heat_source_switch": "Arată ce sursă funcționează acum și de când. Integrarea îl comută doar cât timp comutatorul ei *Control* e pornit.",
@@ -209,29 +183,25 @@
           "failover_entity": "Un senzor pornit cât timp controllerul de încălzire funcționează singur (de exemplu după ce a pierdut legătura cu Home Assistant, până predă controlul înapoi). Între timp integrarea nu atinge comutatorul sursei de căldură.",
           "cop_heating_entity": "Un senzor cu COP-ul pompei de căldură, ideal unul mereu disponibil (de ex. COP-ul de azi). Dă COP-ul de acum, iar curba e scalată după el pentru orele următoare.",
           "cop_dhw_entity": "La fel pentru apa caldă.",
-          "grid_power_entity": "Pozitiv la consum din rețea, negativ la export. Exportul este surplusul.",
-          "solar_power_entity": "Cât produc panourile acum (toate). Prognoza solară poate greși mult: restul zilei de azi e scalat după cât a greșit până acum azi (are nevoie de statistici pe termen lung), iar ora următoare urmează această valoare.",
-          "heat_pump_power_entity": "Ca puterea pompei de căldură să nu fie socotită împotriva ei, acum și în consumul învățat al casei.",
-          "house_power_entity": "Învățată din istoric (are nevoie de statistici pe termen lung), fără pompa de căldură, pentru a prognoza surplusul împreună cu prognoza solară din panoul Energie.",
-          "battery_soc_entity": "Cu capacitatea, prognoza urmărește bateria: într-o zi în care se umple oricum, soarele folosit de pompă ar fi fost doar exportat mai târziu, deci contează ca surplus; într-o zi în care nu se umple, soarele e păstrat pentru seară.",
-          "battery_reserve_pct": "Nivelul sub care bateria nu se descarcă.",
-          "battery_power_entity": "Pozitivă la încărcare. Încărcarea contează ca surplus acum într-o zi în care bateria se umple oricum."
+          "solar_power_entity": "Cât produc panourile acum (toate). Cât timp e peste *Este soare de la* (Comportament) pompa funcționează, oricât ar costa. Măsurat acum: planul pentru orele următoare nu presupune soare."
         }
       },
       "behaviour": {
         "title": "Comportament",
-        "description": "Planul păstrează sursa curentă până când cealaltă e mai ieftină cu marja dată și cea curentă a funcționat timpul minim.",
+        "description": "Planul păstrează sursa curentă până când cealaltă câștigă și cea curentă a funcționat timpul minim. Cât e soare e pompa; altfel pompa câștigă când e mai ieftină cu marja dată, iar gazul de îndată ce e mai ieftin.",
         "data": {
           "min_run_heat_pump_min": "Timp minim de funcționare, pompă de căldură",
           "min_run_gas_boiler_min": "Timp minim de funcționare, centrală pe gaz",
-          "margin_pct": "Comută doar dacă e mai ieftină cu cel puțin",
+          "margin_pct": "Pompa doar dacă e mai ieftină cu cel puțin",
           "margin_abs": "și cu cel puțin (pe kWh de căldură)",
+          "sun_min_kw": "Este soare de la",
           "manual_hold_hours": "După o schimbare manuală, așteaptă",
           "grid_lost_minutes": "Rețea lipsă timp de, apoi gaz",
           "grid_back_minutes": "Rețea stabilă timp de, apoi înapoi la plan",
           "grid_overrides": "Lipsa rețelei are prioritate față de o schimbare manuală și de pompa forțată"
         },
         "data_description": {
+          "sun_min_kw": "De la această putere solară pompa funcționează, chiar dacă gazul e mai ieftin, ca să se ardă cât mai puțin gaz; cam cât consumă pompa. Se oprește când puterea solară scade sub 75 % din aceasta, ca un nor să nu o comute.",
           "manual_hold_hours": "Când tu (sau altceva) comuți sursa de căldură cât timp *Control* e pornit, integrarea nu o atinge atâta timp, apoi urmează din nou planul. Alegerea unui mod oprește așteptarea. 0 = fără așteptare.",
           "grid_lost_minutes": "Întreruperile scurte nu contează. Funcționează doar cât timp *Control* e pornit și e setat un senzor de conexiune la rețea.",
           "grid_back_minutes": "Gazul rămâne până când rețeaua a revenit atâta timp fără întrerupere; apoi decide planul, deci pompa revine doar dacă e sursa mai ieftină.",
@@ -261,9 +231,6 @@
           "heat_pump": "Pompă de căldură",
           "gas_boiler": "Centrală pe gaz"
         }
-      },
-      "surplus": {
-        "name": "Surplus"
       },
       "next_change": {
         "name": "Următoarea schimbare"
@@ -344,6 +311,11 @@
     "switch": {
       "control": {
         "name": "Control"
+      }
+    },
+    "number": {
+      "prefer_heat_pump": {
+        "name": "Preferă pompa până la"
       }
     },
     "select": {
