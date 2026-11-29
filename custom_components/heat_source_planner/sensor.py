@@ -13,7 +13,7 @@ from homeassistant.components.sensor import (
     SensorEntityDescription,
     SensorStateClass,
 )
-from homeassistant.const import PERCENTAGE, UnitOfPower
+from homeassistant.const import PERCENTAGE
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.util import dt as dt_util
@@ -47,14 +47,11 @@ class CostDescription(SensorEntityDescription):
 COST_SENSORS: tuple[CostDescription, ...] = (
     CostDescription(key="heat_pump_heat_cost", value_fn=lambda d: c.heat_pump if (c := _costs(d)) else None),
     CostDescription(key="gas_boiler_heat_cost", value_fn=lambda d: c.gas_boiler if (c := _costs(d)) else None),
-    CostDescription(key="heat_pump_dhw_cost", value_fn=lambda d: c.heat_pump_dhw if (c := _costs(d)) else None),
-    CostDescription(key="gas_boiler_dhw_cost", value_fn=lambda d: c.gas_boiler_dhw if (c := _costs(d)) else None),
     CostDescription(key="electricity_price", value_fn=lambda d: c.electricity if (c := _costs(d)) else None),
     CostDescription(key="break_even_price", value_fn=lambda d: c.break_even_price if (c := _costs(d)) else None),
     CostDescription(
         key="cop_heating", per_kwh=False, value_fn=lambda d: c.cop if (c := _costs(d)) else None
     ),
-    CostDescription(key="cop_dhw", per_kwh=False, value_fn=lambda d: c.cop_dhw if (c := _costs(d)) else None),
     CostDescription(
         key="break_even_cop", per_kwh=False, value_fn=lambda d: c.break_even_cop if (c := _costs(d)) else None
     ),
@@ -67,11 +64,9 @@ async def async_setup_entry(
     coordinator = entry.runtime_data
     entities: list[SensorEntity] = [
         RecommendedSourceSensor(coordinator),
-        SurplusSensor(coordinator),
         NextChangeSensor(coordinator),
         PlanSensor(coordinator),
-        CheaperBySensor(coordinator, dhw=False),
-        CheaperBySensor(coordinator, dhw=True),
+        CheaperBySensor(coordinator),
         ControlStateSensor(coordinator),
     ]
     entities += [CostSensor(coordinator, d) for d in COST_SENSORS]
@@ -121,7 +116,7 @@ class RecommendedSourceSensor(HeatSourceEntity, SensorEntity):
             "reason": step.reason if step else None,
             "running_now": d.current,
             "running_since": _local(d.since) if d.since else None,
-            "dhw_cheaper": step.costs.cheaper_dhw if step else None,
+            "sun": d.sun,
             "missing": d.missing,
         }
 
@@ -133,16 +128,13 @@ class CheaperBySensor(HeatSourceEntity, SensorEntity):
     _attr_state_class = SensorStateClass.MEASUREMENT
     _attr_suggested_display_precision = 0
 
-    def __init__(self, coordinator: HeatSourceCoordinator, dhw: bool) -> None:
-        super().__init__(coordinator, "dhw_cheaper_by" if dhw else "cheaper_by")
-        self._dhw = dhw
+    def __init__(self, coordinator: HeatSourceCoordinator) -> None:
+        super().__init__(coordinator, "cheaper_by")
 
     def _now(self) -> tuple[str | None, float | None]:
         c = _costs(self.coordinator.data)
         if c is None:
             return None, None
-        if self._dhw:
-            return c.cheaper_dhw, c.cheaper_by_dhw
         return c.cheaper, c.cheaper_by
 
     @property
@@ -187,25 +179,11 @@ class ControlStateSensor(HeatSourceEntity, SensorEntity):
         return {
             "mode": c.mode,
             "hold_until": _local(c.hold_until) if c.hold_until else None,
+            "grid_lost_since": _local(c.grid.lost_since) if c.grid.lost_since else None,
+            "grid_back_since": _local(c.grid.back_since) if c.grid.back_since else None,
             "last_action": f"{last['action']}: {last['source']}" if last else None,
             "last_action_at": dt_util.as_local(dt_util.parse_datetime(last["at"])).isoformat() if last else None,
         }
-
-
-class SurplusSensor(HeatSourceEntity, SensorEntity):
-    """Power that would go to the grid now if the heat pump were off."""
-
-    _attr_device_class = SensorDeviceClass.POWER
-    _attr_state_class = SensorStateClass.MEASUREMENT
-    _attr_native_unit_of_measurement = UnitOfPower.KILO_WATT
-    _attr_suggested_display_precision = 2
-
-    def __init__(self, coordinator: HeatSourceCoordinator) -> None:
-        super().__init__(coordinator, "surplus")
-
-    @property
-    def native_value(self) -> float | None:
-        return _round(self.coordinator.data.surplus_kw, 3)
 
 
 class NextChangeSensor(HeatSourceEntity, SensorEntity):
@@ -236,19 +214,13 @@ def plan_row(step: Step) -> dict[str, Any]:
         "reason": step.reason,
         "buy": _round(iv.buy),
         "sell": _round(iv.sell),
-        "electricity": _round(c.electricity) if c else None,
         "outdoor_temp": _round(iv.temperature, 1),
         "cop": _round(c.cop, 2) if c else None,
-        "cop_dhw": _round(c.cop_dhw, 2) if c else None,
         "heat_pump_cost": _round(c.heat_pump) if c else None,
         "gas_boiler_cost": _round(c.gas_boiler) if c else None,
-        "heat_pump_dhw_cost": _round(c.heat_pump_dhw) if c else None,
-        "gas_boiler_dhw_cost": _round(c.gas_boiler_dhw) if c else None,
-        "dhw_cheaper": c.cheaper_dhw if c else None,
         "cheaper": c.cheaper if c else None,
         "cheaper_by": _round(c.cheaper_by, 1) if c else None,
-        "dhw_cheaper_by": _round(c.cheaper_by_dhw, 1) if c else None,
-        "surplus_kw": _round(iv.surplus_kw, 3),
+        "sun": iv.sun,
     }
 
 

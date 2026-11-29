@@ -29,12 +29,11 @@
       },
       "heat": {
         "title": "Gas and heat pump",
-        "description": "What a kWh of heat costs: for the boiler the **gas price / efficiency**, for the heat pump the **electricity price / its efficiency (COP)**.\n\nTake the gas price and the efficiency on the same basis. Romanian invoices bill the gross calorific value (PCS); on that basis a condensing boiler reaches about 90 to 97 % (figures above 100 % are on the net basis). Hot water at about 70 °C barely condenses, so it has its own, lower efficiency.",
+        "description": "What a kWh of heat costs: for the boiler the **gas price / efficiency**, for the heat pump the **electricity price / its efficiency (COP)**.\n\nTake the gas price and the efficiency on the same basis. Romanian invoices bill the gross calorific value (PCS); on that basis a condensing boiler reaches about 90 to 97 % (figures above 100 % are on the net basis).",
         "data": {
           "gas_price": "Gas price per kWh",
           "gas_price_entity": "Gas price sensor (optional)",
-          "boiler_efficiency_heating_pct": "Boiler efficiency, space heating",
-          "boiler_efficiency_dhw_pct": "Boiler efficiency, hot water",
+          "boiler_efficiency_heating_pct": "Boiler efficiency",
           "heat_pump": "Advanced: heat pump"
         },
         "data_description": {
@@ -44,16 +43,12 @@
         "sections": {
           "heat_pump": {
             "name": "Advanced: heat pump",
-            "description": "Leave these as they are unless you know your heat pump's figures.",
+            "description": "Leave this as it is unless you know your heat pump's figures.",
             "data": {
-              "cop_curve_heating": "Efficiency by outdoor temperature, heating",
-              "cop_curve_dhw": "Efficiency by outdoor temperature, hot water",
-              "heat_pump_power_kw": "Electricity it uses while running"
+              "cop_curve_heating": "Efficiency by outdoor temperature"
             },
             "data_description": {
-              "cop_curve_heating": "How many kWh of heat the heat pump makes from 1 kWh of electricity (its COP) at each outdoor temperature: `0: 3.2` means 3.2 at 0 °C. It gets worse in the cold. The defaults suit a typical heat pump with floor heating. With a *measured COP* sensor this only says how much better or worse it gets as the temperature changes, so the defaults are usually fine.",
-              "cop_curve_dhw": "The same for making hot water, which is lower because the water must be hotter.",
-              "heat_pump_power_kw": "About how much the heat pump draws while heating, in kW. Only used to judge whether spare solar power can cover it while it is off; while it runs, the *heat pump power* sensor gives the real value."
+              "cop_curve_heating": "How many kWh of heat the heat pump makes from 1 kWh of electricity (its COP) at each outdoor temperature: `0: 3.2` means 3.2 at 0 °C. It gets worse in the cold. The defaults suit a typical heat pump with floor heating. With a *measured COP* sensor this only says how much better or worse it gets as the temperature changes, so the defaults are usually fine."
             }
           }
         }
@@ -65,30 +60,20 @@
           "heat_source_switch": "Heat source switch",
           "switch_on_means": "When the switch is on, the source is",
           "failover_entity": "Controller running on its own",
+          "grid_state_entity": "Grid connection",
+          "grid_connected_state": "Connected when its state is",
           "outdoor_temperature_entity": "Outdoor temperature",
           "weather_entity": "Weather (hourly forecast)",
-          "cop_heating_entity": "Measured COP, space heating",
-          "cop_dhw_entity": "Measured COP, hot water",
-          "grid_power_entity": "Grid power",
-          "grid_power_flip": "The grid sensor reports export as positive",
-          "heat_pump_power_entity": "Heat pump power",
-          "house_power_entity": "House power (the whole house)",
-          "battery_soc_entity": "Battery state of charge",
-          "battery_capacity_kwh": "Battery capacity",
-          "battery_reserve_pct": "Battery reserve",
-          "battery_power_entity": "Battery power"
+          "cop_heating_entity": "Measured COP",
+          "solar_power_entity": "Solar power"
         },
         "data_description": {
           "heat_source_switch": "Tells which source runs now and since when. The integration sets it only while its *Control* switch is on.",
+          "grid_state_entity": "A sensor that tells whether the grid is there (e.g. the inverter's active AC input). When the grid is gone for a while and *Control* is on, the integration switches to gas.",
+          "grid_connected_state": "The state of that sensor that means connected, e.g. `grid`; `on` for a binary sensor.",
           "failover_entity": "A sensor that is on while the heating controller runs by itself (for example after it lost contact with Home Assistant, until it hands control back). Meanwhile the integration leaves the heat source switch alone.",
           "cop_heating_entity": "A sensor with the heat pump's COP, best one that is always available (e.g. today's COP). It sets the COP now, and the curve is scaled to it for the coming hours.",
-          "cop_dhw_entity": "The same for hot water.",
-          "grid_power_entity": "Positive when importing, negative when exporting. Export is the surplus.",
-          "heat_pump_power_entity": "So that the heat pump's own power is not counted against it, now and in the house's learned load.",
-          "house_power_entity": "Learned from its history (it needs long-term statistics), minus the heat pump, to forecast the surplus with the solar forecast from the Energy dashboard.",
-          "battery_soc_entity": "With the capacity, the forecast follows the battery: on a day it fills anyway, sun the heat pump uses would only have been exported later, so it counts as surplus; on a day it does not fill, the sun is kept for the evening.",
-          "battery_reserve_pct": "The level the battery does not discharge below.",
-          "battery_power_entity": "Positive while charging. Charging counts as surplus now on a day the battery fills anyway."
+          "solar_power_entity": "What the panels make now (all of them). While it is above *There is sun from* (Behaviour) the heat pump runs, whatever the cost. Measured now: the plan for the coming hours assumes no sun."
         }
       }
     },
@@ -96,8 +81,7 @@
       "no_prices": "This sensor has no usable `prices` attribute.",
       "no_price": "This sensor has no numeric value.",
       "not_a_series": "This sensor holds one price, not a series. For a fixed tariff go back and choose **Price sensors**.",
-      "bad_cop_curve_heating": "Under *Advanced: heat pump*, the heating efficiency needs pairs like `-10: 2.2, 0: 3.2, 10: 4.4` (°C from -50 to 50, COP from 0.5 to 15).",
-      "bad_cop_curve_dhw": "Under *Advanced: heat pump*, the hot water efficiency needs pairs like `-10: 1.8, 0: 2.5, 10: 3.3` (°C from -50 to 50, COP from 0.5 to 15)."
+      "bad_cop_curve_heating": "Under *Advanced: heat pump*, the efficiency needs pairs like `-10: 2.2, 0: 3.2, 10: 4.4` (°C from -50 to 50, COP from 0.5 to 15)."
     },
     "abort": {
       "single_instance_allowed": "Already configured."
@@ -144,12 +128,11 @@
       },
       "heat": {
         "title": "Gas and heat pump",
-        "description": "What a kWh of heat costs: for the boiler the **gas price / efficiency**, for the heat pump the **electricity price / its efficiency (COP)**.\n\nTake the gas price and the efficiency on the same basis. Romanian invoices bill the gross calorific value (PCS); on that basis a condensing boiler reaches about 90 to 97 % (figures above 100 % are on the net basis). Hot water at about 70 °C barely condenses, so it has its own, lower efficiency.",
+        "description": "What a kWh of heat costs: for the boiler the **gas price / efficiency**, for the heat pump the **electricity price / its efficiency (COP)**.\n\nTake the gas price and the efficiency on the same basis. Romanian invoices bill the gross calorific value (PCS); on that basis a condensing boiler reaches about 90 to 97 % (figures above 100 % are on the net basis).",
         "data": {
           "gas_price": "Gas price per kWh",
           "gas_price_entity": "Gas price sensor (optional)",
-          "boiler_efficiency_heating_pct": "Boiler efficiency, space heating",
-          "boiler_efficiency_dhw_pct": "Boiler efficiency, hot water",
+          "boiler_efficiency_heating_pct": "Boiler efficiency",
           "heat_pump": "Advanced: heat pump"
         },
         "data_description": {
@@ -159,65 +142,59 @@
         "sections": {
           "heat_pump": {
             "name": "Advanced: heat pump",
-            "description": "Leave these as they are unless you know your heat pump's figures.",
+            "description": "Leave this as it is unless you know your heat pump's figures.",
             "data": {
-              "cop_curve_heating": "Efficiency by outdoor temperature, heating",
-              "cop_curve_dhw": "Efficiency by outdoor temperature, hot water",
-              "heat_pump_power_kw": "Electricity it uses while running"
+              "cop_curve_heating": "Efficiency by outdoor temperature"
             },
             "data_description": {
-              "cop_curve_heating": "How many kWh of heat the heat pump makes from 1 kWh of electricity (its COP) at each outdoor temperature: `0: 3.2` means 3.2 at 0 °C. It gets worse in the cold. The defaults suit a typical heat pump with floor heating. With a *measured COP* sensor this only says how much better or worse it gets as the temperature changes, so the defaults are usually fine.",
-              "cop_curve_dhw": "The same for making hot water, which is lower because the water must be hotter.",
-              "heat_pump_power_kw": "About how much the heat pump draws while heating, in kW. Only used to judge whether spare solar power can cover it while it is off; while it runs, the *heat pump power* sensor gives the real value."
+              "cop_curve_heating": "How many kWh of heat the heat pump makes from 1 kWh of electricity (its COP) at each outdoor temperature: `0: 3.2` means 3.2 at 0 °C. It gets worse in the cold. The defaults suit a typical heat pump with floor heating. With a *measured COP* sensor this only says how much better or worse it gets as the temperature changes, so the defaults are usually fine."
             }
           }
         }
       },
       "sensors": {
         "title": "Sensors",
-        "description": "All optional, but the heat pump's cost needs a COP: give an outdoor temperature, a weather entity or a measured COP. Without a grid sensor the surplus is not used; without a weather entity the plan uses the outdoor temperature of now for every hour.",
+        "description": "All optional, but the heat pump's cost needs a COP: give an outdoor temperature, a weather entity or a measured COP. Without a solar power sensor the sun is not used; without a weather entity the plan uses the outdoor temperature of now for every hour.",
         "data": {
           "heat_source_switch": "Heat source switch",
           "switch_on_means": "When the switch is on, the source is",
           "failover_entity": "Controller running on its own",
+          "grid_state_entity": "Grid connection",
+          "grid_connected_state": "Connected when its state is",
           "outdoor_temperature_entity": "Outdoor temperature",
           "weather_entity": "Weather (hourly forecast)",
-          "cop_heating_entity": "Measured COP, space heating",
-          "cop_dhw_entity": "Measured COP, hot water",
-          "grid_power_entity": "Grid power",
-          "grid_power_flip": "The grid sensor reports export as positive",
-          "heat_pump_power_entity": "Heat pump power",
-          "house_power_entity": "House power (the whole house)",
-          "battery_soc_entity": "Battery state of charge",
-          "battery_capacity_kwh": "Battery capacity",
-          "battery_reserve_pct": "Battery reserve",
-          "battery_power_entity": "Battery power"
+          "cop_heating_entity": "Measured COP",
+          "solar_power_entity": "Solar power"
         },
         "data_description": {
           "heat_source_switch": "Tells which source runs now and since when. The integration sets it only while its *Control* switch is on.",
+          "grid_state_entity": "A sensor that tells whether the grid is there (e.g. the inverter's active AC input). When the grid is gone for a while and *Control* is on, the integration switches to gas.",
+          "grid_connected_state": "The state of that sensor that means connected, e.g. `grid`; `on` for a binary sensor.",
           "failover_entity": "A sensor that is on while the heating controller runs by itself (for example after it lost contact with Home Assistant, until it hands control back). Meanwhile the integration leaves the heat source switch alone.",
           "cop_heating_entity": "A sensor with the heat pump's COP, best one that is always available (e.g. today's COP). It sets the COP now, and the curve is scaled to it for the coming hours.",
-          "cop_dhw_entity": "The same for hot water.",
-          "grid_power_entity": "Positive when importing, negative when exporting. Export is the surplus.",
-          "heat_pump_power_entity": "So that the heat pump's own power is not counted against it, now and in the house's learned load.",
-          "house_power_entity": "Learned from its history (it needs long-term statistics), minus the heat pump, to forecast the surplus with the solar forecast from the Energy dashboard.",
-          "battery_soc_entity": "With the capacity, the forecast follows the battery: on a day it fills anyway, sun the heat pump uses would only have been exported later, so it counts as surplus; on a day it does not fill, the sun is kept for the evening.",
-          "battery_reserve_pct": "The level the battery does not discharge below.",
-          "battery_power_entity": "Positive while charging. Charging counts as surplus now on a day the battery fills anyway."
+          "solar_power_entity": "What the panels make now (all of them). While it is above *There is sun from* (Behaviour) the heat pump runs, whatever the cost. Measured now: the plan for the coming hours assumes no sun."
         }
       },
       "behaviour": {
         "title": "Behaviour",
-        "description": "The plan keeps the source it has until the other one is cheaper by the margin and the current one has run its minimum time.",
+        "description": "The plan keeps the source it has until the other one wins and the current one has run its minimum time. While there is sun it is the heat pump; otherwise the heat pump wins when it is cheaper by the margin, and gas as soon as it is cheaper.",
         "data": {
           "min_run_heat_pump_min": "Minimum run time, heat pump",
           "min_run_gas_boiler_min": "Minimum run time, gas boiler",
-          "margin_pct": "Switch only if cheaper by at least",
+          "margin_pct": "Heat pump only if cheaper by at least",
           "margin_abs": "and by at least (per kWh of heat)",
-          "manual_hold_hours": "After a manual change, wait"
+          "sun_min_kw": "There is sun from",
+          "manual_hold_hours": "After a manual change, wait",
+          "grid_lost_minutes": "Grid gone for, then gas",
+          "grid_back_minutes": "Grid stable for, then back to the plan",
+          "grid_overrides": "A lost grid beats a manual change and a forced heat pump"
         },
         "data_description": {
-          "manual_hold_hours": "When you (or anything else) flip the heat source switch while *Control* is on, the integration leaves it alone this long, then follows the plan again. Choosing a mode ends the wait early. 0 = no wait."
+          "sun_min_kw": "From this solar power on the heat pump runs, even if gas is cheaper, to burn as little gas as possible; about what the heat pump draws. It stops when the solar power falls below 75 % of this, so a cloud does not flip it.",
+          "manual_hold_hours": "When you (or anything else) flip the heat source switch while *Control* is on, the integration leaves it alone this long, then follows the plan again. Choosing a mode ends the wait early. 0 = no wait.",
+          "grid_lost_minutes": "Short drops do not count. Works only while *Control* is on and a grid connection sensor is set.",
+          "grid_back_minutes": "Gas stays until the grid has been back this long without a drop; then the plan decides, so the heat pump returns only if it is the cheaper source.",
+          "grid_overrides": "On: without the grid it is gas, even after a manual change or with the mode on Heat pump, so the heat pump does not empty the battery. Off: those win, and a lost grid only overrides the plan."
         }
       }
     },
@@ -225,8 +202,7 @@
       "no_prices": "This sensor has no usable `prices` attribute.",
       "no_price": "This sensor has no numeric value.",
       "not_a_series": "This sensor holds one price, not a series. For a fixed tariff go back and choose **Price sensors**.",
-      "bad_cop_curve_heating": "Under *Advanced: heat pump*, the heating efficiency needs pairs like `-10: 2.2, 0: 3.2, 10: 4.4` (°C from -50 to 50, COP from 0.5 to 15).",
-      "bad_cop_curve_dhw": "Under *Advanced: heat pump*, the hot water efficiency needs pairs like `-10: 1.8, 0: 2.5, 10: 3.3` (°C from -50 to 50, COP from 0.5 to 15)."
+      "bad_cop_curve_heating": "Under *Advanced: heat pump*, the efficiency needs pairs like `-10: 2.2, 0: 3.2, 10: 4.4` (°C from -50 to 50, COP from 0.5 to 15)."
     }
   },
   "issues": {
@@ -244,9 +220,6 @@
           "gas_boiler": "Gas boiler"
         }
       },
-      "surplus": {
-        "name": "Surplus"
-      },
       "next_change": {
         "name": "Next change"
       },
@@ -259,12 +232,6 @@
       "gas_boiler_heat_cost": {
         "name": "Gas boiler heat cost"
       },
-      "heat_pump_dhw_cost": {
-        "name": "Heat pump DHW cost"
-      },
-      "gas_boiler_dhw_cost": {
-        "name": "Gas boiler DHW cost"
-      },
       "electricity_price": {
         "name": "Electricity price"
       },
@@ -272,28 +239,13 @@
         "name": "Break-even price"
       },
       "cop_heating": {
-        "name": "COP heating"
-      },
-      "cop_dhw": {
-        "name": "COP DHW"
+        "name": "COP"
       },
       "break_even_cop": {
         "name": "Break-even COP"
       },
       "cheaper_by": {
         "name": "Cheaper by",
-        "state_attributes": {
-          "source": {
-            "name": "Source",
-            "state": {
-              "heat_pump": "Heat pump",
-              "gas_boiler": "Gas boiler"
-            }
-          }
-        }
-      },
-      "dhw_cheaper_by": {
-        "name": "DHW cheaper by",
         "state_attributes": {
           "source": {
             "name": "Source",
@@ -313,7 +265,8 @@
           "manual_hold": "Waiting after a manual change",
           "failover": "Controller running on its own",
           "no_data": "No recommendation",
-          "no_switch": "No heat source switch"
+          "no_switch": "No heat source switch",
+          "grid_lost": "Grid lost: gas"
         }
       }
     },
@@ -325,6 +278,11 @@
     "switch": {
       "control": {
         "name": "Control"
+      }
+    },
+    "number": {
+      "prefer_heat_pump": {
+        "name": "Prefer heat pump up to"
       }
     },
     "select": {

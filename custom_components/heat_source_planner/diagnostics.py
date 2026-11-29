@@ -29,9 +29,7 @@ async def async_get_config_entry_diagnostics(hass: HomeAssistant, entry: HeatSou
         "settings": {
             "gas_price": data.gas_price,
             "efficiency_heating": cfg.efficiency_heating,
-            "efficiency_dhw": cfg.efficiency_dhw,
             "cop_heating": cfg.cop_heating.text(),
-            "cop_dhw": cfg.cop_dhw.text(),
             "min_run_heat_pump_min": cfg.min_run_heat_pump.total_seconds() / 60,
             "min_run_gas_min": cfg.min_run_gas.total_seconds() / 60,
             "margin_pct": cfg.margin_pct,
@@ -41,12 +39,17 @@ async def async_get_config_entry_diagnostics(hass: HomeAssistant, entry: HeatSou
         "running_since": data.since.isoformat() if data.since else None,
         "unit": data.unit,
         "inputs": data.inputs,
-        "has_solar_forecast": coordinator.has_solar_forecast,
         "control": {
             "enabled": coordinator.control_enabled,
             "mode": coordinator.mode,
+            "prefer_heat_pump_pct": coordinator.prefer_pct,
             "state": coordinator.decision.state,
             "hold_until": coordinator.hold_until.isoformat() if coordinator.hold_until else None,
+            "grid": {
+                "lost": coordinator.grid.active,
+                "lost_since": coordinator.grid.lost_since.isoformat() if coordinator.grid.lost_since else None,
+                "back_since": coordinator.grid.back_since.isoformat() if coordinator.grid.back_since else None,
+            },
             "actions": list(coordinator.actions),
         },
         "plan": {

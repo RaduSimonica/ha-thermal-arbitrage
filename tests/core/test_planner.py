@@ -1,4 +1,4 @@
-"""The decision engine: cost of heat, margin, minimum run times, surplus."""
+"""The decision engine: cost of heat, margin, minimum run times, the sun rule."""
 
 from datetime import datetime, timedelta, timezone
 
@@ -11,15 +11,15 @@ from custom_components.heat_source_planner.planner import (
     REASON_MARGIN,
     REASON_MIN_RUN,
     REASON_NO_DATA,
-    REASON_SURPLUS,
+    REASON_PREFERRED,
+    REASON_SUN,
     Interval,
     Settings,
     beats,
     costs,
     next_change,
     plan,
-    solar_surplus,
-    surplus_share,
+    sunny,
 )
 
 T0 = datetime(2026, 11, 28, 10, 0, tzinfo=timezone.utc)
@@ -30,9 +30,7 @@ def settings(**kw) -> Settings:
     base = dict(
         gas_price=0.317,
         efficiency_heating=0.95,
-        efficiency_dhw=0.85,
         cop_heating=FLAT_COP,
-        cop_dhw=parse_curve("0: 2.5"),
         min_run_heat_pump=timedelta(minutes=30),
         min_run_gas=timedelta(minutes=15),
         margin_pct=10.0,
@@ -41,9 +39,9 @@ def settings(**kw) -> Settings:
     return Settings(**(base | kw))
 
 
-def iv(i: int, buy=1.3138, sell=0.9, temp=5.0, surplus=0.0, hp_kw=1.5) -> Interval:
+def iv(i: int, buy=1.3138, sell=0.9, temp=5.0, sun=False, cop=None) -> Interval:
     start = T0 + timedelta(minutes=15 * i)
-    return Interval(start, start + timedelta(minutes=15), buy, sell, temp, surplus, hp_kw)
+    return Interval(start, start + timedelta(minutes=15), buy, sell, temp, sun, cop)
 
 
 def test_cost_of_heat_from_each_source():
@@ -51,8 +49,6 @@ def test_cost_of_heat_from_each_source():
     assert c.electricity == pytest.approx(1.3138)
     assert c.heat_pump == pytest.approx(1.3138 / 3.0)
     assert c.gas_boiler == pytest.approx(0.317 / 0.95)
-    assert c.heat_pump_dhw == pytest.approx(1.3138 / 2.5)
-    assert c.gas_boiler_dhw == pytest.approx(0.317 / 0.85)
     assert c.cheaper == GAS_BOILER  # 0.438 against 0.334
     assert c.break_even_cop == pytest.approx(1.3138 / (0.317 / 0.95))
     assert c.break_even_price == pytest.approx(0.317 / 0.95 * 3.0)
@@ -62,27 +58,15 @@ def test_how_much_cheaper_in_percent_of_the_dearer_source():
     c = costs(iv(0, buy=1.49, temp=5.0), settings(cop_heating=parse_curve("0: 3.1")))
     assert c.cheaper == GAS_BOILER
     assert c.cheaper_by == pytest.approx((1.49 / 3.1 - 0.317 / 0.95) / (1.49 / 3.1) * 100)  # about 31 %
-    free = costs(iv(0, buy=1.49, sell=0.0, surplus=5.0), settings())
-    assert free.cheaper == HEAT_PUMP and free.cheaper_by == pytest.approx(100.0)  # runs on wasted sun
+    free = costs(iv(0, buy=0.0), settings())
+    assert free.cheaper == HEAT_PUMP and free.cheaper_by == pytest.approx(100.0)
     assert costs(iv(0, temp=None), settings()).cheaper_by is None
-    dhw = costs(iv(0, buy=0.5), settings())
-    assert dhw.cheaper_dhw == HEAT_PUMP
-    assert dhw.cheaper_by_dhw == pytest.approx((0.317 / 0.85 - 0.5 / 2.5) / (0.317 / 0.85) * 100)
-
-
-def test_surplus_prices_the_covered_part_at_the_sell_price():
-    assert surplus_share(0.75, 1.5) == 0.5
-    assert surplus_share(5, 1.5) == 1.0
-    assert surplus_share(-1, 1.5) == 0.0
-    c = costs(iv(0, buy=1.5, sell=0.5, surplus=0.75), settings())
-    assert c.electricity == pytest.approx(1.0)  # half at 0.5, half at 1.5
 
 
 def test_without_a_cop_or_a_price_only_the_gas_side_is_known():
     for c in (costs(iv(0, temp=None), settings()), costs(iv(0, buy=None), settings())):
         assert c.gas_boiler == pytest.approx(0.317 / 0.95)
-        assert c.gas_boiler_dhw == pytest.approx(0.317 / 0.85)
-        assert c.heat_pump is None and c.heat_pump_dhw is None and c.cheaper is None
+        assert c.heat_pump is None and c.cheaper is None
     no_cop = costs(iv(0, temp=None), settings())
     assert no_cop.break_even_cop == pytest.approx(1.3138 / (0.317 / 0.95))  # needs only the prices
     assert no_cop.break_even_price is None
@@ -91,15 +75,9 @@ def test_without_a_cop_or_a_price_only_the_gas_side_is_known():
 
 def test_a_known_cop_beats_the_curve_and_needs_no_temperature():
     start = T0
-    known = Interval(start, start + timedelta(minutes=15), 1.3138, 0.9, None, 0.0, 1.5, cop=4.0, cop_dhw=3.0)
+    known = Interval(start, start + timedelta(minutes=15), 1.3138, 0.9, None, cop=4.0)
     c = costs(known, settings())
     assert c.cop == 4.0 and c.heat_pump == pytest.approx(1.3138 / 4.0)
-    assert c.heat_pump_dhw == pytest.approx(1.3138 / 3.0)
-
-
-def test_missing_sell_counts_as_zero():
-    c = costs(iv(0, sell=None, surplus=10), settings())
-    assert c.electricity == 0.0
 
 
 def test_margin_needs_both_the_share_and_the_amount():
@@ -142,14 +120,61 @@ def test_plan_does_not_flap_back_before_the_heat_pump_has_run_its_time():
     assert steps[1].reason == REASON_MIN_RUN
 
 
-def test_surplus_is_the_reason_when_the_buy_price_alone_would_lose():
-    steps = plan([iv(0, buy=1.3138, sell=0.5, surplus=3.0)], settings(), None, None, T0)
-    assert steps[0].source == HEAT_PUMP and steps[0].reason == REASON_SURPLUS
+def test_sun_runs_the_heat_pump_whatever_the_cost():
+    for cop in (3.6, 2.2):  # greedy: even when gas is much cheaper
+        steps = plan([iv(0, sun=True, cop=cop)], settings(), GAS_BOILER, T0 - timedelta(hours=1), T0)
+        assert steps[0].source == HEAT_PUMP and steps[0].reason == REASON_SUN
 
 
-def test_a_high_sell_price_makes_the_surplus_worth_exporting():
-    steps = plan([iv(0, buy=1.3138, sell=1.4, surplus=3.0)], settings(), None, None, T0)
+def test_sun_runs_the_heat_pump_even_without_a_cop():
+    steps = plan([iv(0, sun=True, temp=None)], settings(), GAS_BOILER, T0 - timedelta(hours=1), T0)
+    assert steps[0].source == HEAT_PUMP and steps[0].reason == REASON_SUN
+
+
+def test_a_good_cop_without_sun_stays_on_gas():
+    steps = plan([iv(0, cop=3.6)], settings(), GAS_BOILER, T0 - timedelta(hours=1), T0)
     assert steps[0].source == GAS_BOILER
+
+
+def test_prefer_the_heat_pump_up_to_a_percentage_dearer():
+    # COP 3.5 at 1.3138: 0.375 against gas 0.334, 12.4 % dearer.
+    for pct, source in ((0, GAS_BOILER), (10, GAS_BOILER), (15, HEAT_PUMP)):
+        steps = plan([iv(0, cop=3.5)], settings(prefer_heat_pump_pct=pct), None, None, T0)
+        assert steps[0].source == source, pct
+    assert steps[0].reason == REASON_PREFERRED
+    # From gas the margin still applies, to the weighed cost: 0.375 / 1.3 = 0.289, 13 % under gas.
+    steps = plan([iv(0, cop=3.5)], settings(prefer_heat_pump_pct=30), GAS_BOILER, T0 - timedelta(hours=1), T0)
+    assert steps[0].source == HEAT_PUMP
+    steps = plan([iv(0, cop=3.5)], settings(prefer_heat_pump_pct=20), GAS_BOILER, T0 - timedelta(hours=1), T0)
+    assert steps[0].source == GAS_BOILER and steps[0].reason == REASON_MARGIN  # 0.3125: only 6 % under
+    # Back to gas once the heat pump is dearer than the preference allows.
+    steps = plan([iv(0, cop=3.0)], settings(prefer_heat_pump_pct=15), HEAT_PUMP, T0 - timedelta(hours=1), T0)
+    assert steps[0].source == GAS_BOILER  # 0.438: 31 % dearer
+    # The costs themselves stay honest: gas is still the cheaper one.
+    assert steps[0].costs.cheaper == GAS_BOILER
+
+
+def test_the_sun_starts_at_the_threshold_and_ends_below_three_quarters_of_it():
+    assert not sunny(1.9, False, 2.0) and sunny(2.0, False, 2.0)
+    assert sunny(1.6, True, 2.0) and not sunny(1.4, True, 2.0)
+    assert not sunny(None, True, 2.0)
+
+
+def test_the_sun_ignores_the_margin_but_not_the_minimum_run_time():
+    # Heat pump a little cheaper (inside the margin): the sun switches anyway.
+    steps = plan([iv(0, buy=0.95, sun=True, cop=3.6)], settings(), GAS_BOILER, T0 - timedelta(hours=1), T0)
+    assert steps[0].source == HEAT_PUMP and steps[0].reason == REASON_CHEAPER
+    # Gas started 5 minutes ago: it runs its 15 minutes first.
+    rows = [iv(0, sun=True, cop=3.6), iv(1, sun=True, cop=3.6)]
+    steps = plan(rows, settings(), GAS_BOILER, T0 - timedelta(minutes=5), T0)
+    assert [(s.source, s.reason) for s in steps] == [(GAS_BOILER, REASON_MIN_RUN), (HEAT_PUMP, REASON_SUN)]
+
+
+def test_when_the_sun_goes_gas_returns_after_the_heat_pumps_minimum_run():
+    rows = [iv(0, sun=True, cop=3.6), iv(1, cop=3.6), iv(2, cop=3.6)]
+    steps = plan(rows, settings(), GAS_BOILER, T0 - timedelta(hours=1), T0)
+    assert [s.source for s in steps] == [HEAT_PUMP, HEAT_PUMP, GAS_BOILER]
+    assert steps[1].reason == REASON_MIN_RUN
 
 
 def test_rows_without_data_keep_the_running_source():
@@ -164,33 +189,3 @@ def test_next_change_finds_the_first_other_source():
     change = next_change(steps, GAS_BOILER)
     assert change is steps[1]
     assert next_change(steps, HEAT_PUMP) is steps[0]
-
-
-D1, D2 = T0.date(), (T0 + timedelta(days=1)).date()
-
-
-def test_without_a_battery_all_the_excess_is_surplus():
-    out, _ = solar_surplus([1.0, -2.0, 3.0], [D1] * 3)
-    assert out == [1.0, 0.0, 3.0]
-
-
-def test_on_a_day_the_battery_fills_anyway_all_the_excess_counts():
-    # 4 kWh of room, 6 kWh of excess: it fills, so the sun before it was full counts too.
-    out, full = solar_surplus([2.0, 2.0, 2.0], [D1] * 3, capacity_kwh=10, start_kwh=6)
-    assert full == {D1}
-    assert out == [2.0, 2.0, 2.0]
-
-
-def test_on_a_day_the_battery_does_not_fill_only_the_overflow_counts():
-    out, full = solar_surplus([2.0, 2.0], [D1] * 2, capacity_kwh=10, start_kwh=1)
-    assert full == set() and out == [0.0, 0.0]
-
-
-def test_the_night_empties_the_battery_down_to_the_reserve_only():
-    # Full today; 20 kWh used overnight, but the reserve keeps 2.5 kWh: 7.5 kWh of room tomorrow.
-    net = [1.0, -20.0, 5.0, 3.0]
-    out, full = solar_surplus(net, [D1, D1, D2, D2], capacity_kwh=10, start_kwh=9.5, reserve_kwh=2.5)
-    assert full == {D1, D2}  # 8 kWh of excess tomorrow fill the 7.5 kWh of room
-    assert out == [1.0, 0.0, 5.0, 3.0]
-    out, full = solar_surplus(net, [D1, D1, D2, D2], capacity_kwh=10, start_kwh=9.5, reserve_kwh=0)
-    assert full == {D1} and out[2:] == [0.0, 0.0]  # 10 kWh of room tomorrow: not filled
