@@ -1,4 +1,4 @@
-"""Reads the prices, the forecasts and the sensors, and keeps the decision and the plan current."""
+"""Reads the prices, the weather forecast and the sensors, and keeps the decision and the plan current."""
 
 from __future__ import annotations
 
@@ -6,7 +6,7 @@ import asyncio
 import logging
 from collections import deque
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
@@ -21,12 +21,8 @@ from homeassistant.helpers.event import (
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 from homeassistant.util import dt as dt_util
 
-from . import settings, solar
+from . import settings
 from .const import (
-    CONF_BATTERY_CAPACITY,
-    CONF_BATTERY_POWER_ENTITY,
-    CONF_BATTERY_RESERVE,
-    CONF_BATTERY_SOC_ENTITY,
     CONF_BUY_ENTITY,
     CONF_COP_DHW_ENTITY,
     CONF_COP_HEATING_ENTITY,
@@ -34,20 +30,16 @@ from .const import (
     CONF_GAS_PRICE_ENTITY,
     CONF_GRID_BACK_MIN,
     CONF_GRID_CONNECTED_STATE,
-    CONF_GRID_ENTITY,
-    CONF_GRID_FLIP,
     CONF_GRID_LOST_MIN,
     CONF_GRID_OVERRIDES,
     CONF_GRID_STATE_ENTITY,
-    CONF_HEAT_PUMP_KW,
-    CONF_HEAT_PUMP_POWER_ENTITY,
     CONF_HOLD_HOURS,
-    CONF_HOUSE_ENTITY,
     CONF_OUTDOOR_ENTITY,
     CONF_PRICE_ENTITY,
     CONF_PRICE_SOURCE,
     CONF_SELL_ENTITY,
     CONF_SOLAR_POWER_ENTITY,
+    CONF_SUN_KW,
     CONF_SWITCH,
     CONF_SWITCH_ON,
     CONF_WEATHER_ENTITY,
@@ -61,8 +53,8 @@ from .const import (
 )
 from .control import MODE_AUTO, STATE_OFF, Decision, GridWatch, decide
 from .cop import CopModel, usable
-from .forecast import KEEP_DAYS, POWER_UNITS, LoadProfile, parse_hourly, temperature_at
-from .planner import REASON_NO_DATA, RUNNING_KW, Interval, Settings, Step, next_change, plan, solar_surplus
+from .forecast import POWER_UNITS, parse_hourly, temperature_at
+from .planner import REASON_NO_DATA, Interval, Settings, Step, next_change, plan, sunny
 from .prices import PricePoint, currency_of, local_day_bounds, parse_prices
 
 _LOGGER = logging.getLogger(__name__)
@@ -80,7 +72,7 @@ class PlanData:
     since: datetime | None = None
     unit: str | None = None  # e.g. "RON/kWh"
     gas_price: float | None = None
-    surplus_kw: float | None = None  # available to the heat pump now
+    sun: bool = False  # the sun shines enough now
     settings: Settings | None = None
     inputs: dict[str, Any] = field(default_factory=dict)  # what the decision used, for diagnostics
     missing: list[str] = field(default_factory=list)  # why the heat pump's cost is unknown now
@@ -111,16 +103,13 @@ class HeatSourceCoordinator(DataUpdateCoordinator[PlanData]):
         self.price_entity: str | None = entry.data.get(CONF_PRICE_ENTITY)
         self.buy_entity: str | None = entry.data.get(CONF_BUY_ENTITY)
         self.sell_entity: str | None = entry.data.get(CONF_SELL_ENTITY)
-        self.load = LoadProfile()
         self.weather_hourly: dict[int, float] = {}
-        self.solar_forecast: list[solar.Interval] = []
-        self.has_solar_forecast = False
-        self.solar_ratio: float | None = None  # today: what the panels made / what was forecast, so far
-        self.solar_ratio_day = None
+        self._sunny = False  # the sun shone at the last decision (it ends only below 75 % of the threshold)
         self._warned: set[str] = set()
         # Acting (the Control switch and the Mode select restore these when they are added)
         self.control_enabled = False
         self.mode = MODE_AUTO
+        self.prefer_pct = 0.0  # the heat pump counts as cheaper up to this % dearer (a number entity restores it)
         self.hold_until: datetime | None = None
         self.decision = Decision(STATE_OFF)
         self.actions: deque[dict[str, Any]] = deque(maxlen=20)
@@ -173,9 +162,8 @@ class HeatSourceCoordinator(DataUpdateCoordinator[PlanData]):
         )
         self.config_entry.async_on_unload(self.async_add_listener(self._updated))
         self.config_entry.async_on_unload(self._cancel_grid_wakeup)
-        self.has_solar_forecast = await solar.has_forecast(self.hass)
         await self.async_refresh()
-        self.config_entry.async_create_background_task(self.hass, self._refresh_forecasts(), f"{DOMAIN} forecasts")
+        self.config_entry.async_create_background_task(self.hass, self._refresh_weather(), f"{DOMAIN} weather")
 
     @callback
     def _changed(self, event: Event[EventStateChangedData]) -> None:
@@ -221,6 +209,10 @@ class HeatSourceCoordinator(DataUpdateCoordinator[PlanData]):
         self.control_enabled = enabled
         self.hold_until = None  # a fresh start
         await self.async_act()
+
+    async def async_set_prefer(self, pct: float) -> None:
+        self.prefer_pct = min(max(float(pct), 0.0), 100.0)
+        await self.async_refresh()
 
     async def async_set_mode(self, mode: str) -> None:
         self.mode = mode
@@ -318,15 +310,11 @@ class HeatSourceCoordinator(DataUpdateCoordinator[PlanData]):
 
     @callback
     def _hourly(self, _now: datetime) -> None:
-        self.config_entry.async_create_background_task(self.hass, self._refresh_forecasts(), f"{DOMAIN} forecasts")
+        self.config_entry.async_create_background_task(self.hass, self._refresh_weather(), f"{DOMAIN} weather")
 
-    async def _refresh_forecasts(self) -> None:
-        """Weather, solar forecast and the house's pattern: they change about once an hour."""
+    async def _refresh_weather(self) -> None:
+        """The hourly temperature forecast changes about once an hour."""
         await self._fetch_weather()
-        if self.has_solar_forecast:
-            self.solar_forecast = await solar.fetch_forecast(self.hass)
-        await self._learn_load()
-        await self._learn_solar_ratio()
         await self.async_refresh()
 
     async def _fetch_weather(self) -> None:
@@ -344,62 +332,6 @@ class HeatSourceCoordinator(DataUpdateCoordinator[PlanData]):
         hourly = parse_hourly(((response or {}).get(entity) or {}).get("forecast"))
         if hourly:
             self.weather_hourly = hourly
-
-    async def _learn_load(self) -> None:
-        """The house's usual load **without the heat pump**: the surplus is what is left with it off."""
-        entity = self._opt(CONF_HOUSE_ENTITY)
-        if not entity:
-            return
-        try:
-            house = await self._statistics(entity)
-            pump_entity = self._opt(CONF_HEAT_PUMP_POWER_ENTITY)
-            pump = await self._statistics(pump_entity) if pump_entity and house else {}
-            self.load = LoadProfile({h: max(kw - max(pump.get(h, 0.0), 0.0), 0.0) for h, kw in house.items()})
-        except Exception:  # noqa: BLE001 - a recorder hiccup must not stop the planner
-            _LOGGER.debug("Could not read the statistics of %s", entity, exc_info=True)
-
-    async def _learn_solar_ratio(self) -> None:
-        """Compare what the panels made in today's finished hours with the forecast for them."""
-        entity = self._opt(CONF_SOLAR_POWER_ENTITY)
-        if not entity or not self.solar_forecast:
-            return
-        tz = dt_util.get_default_time_zone()
-        now = dt_util.utcnow()
-        today = dt_util.as_local(now).date()
-        try:
-            actual = await self._statistics(entity, days=1)
-        except Exception:  # noqa: BLE001 - a recorder hiccup must not stop the planner
-            _LOGGER.debug("Could not read the statistics of %s", entity, exc_info=True)
-            return
-        day_start = local_day_bounds(today, tz)[0]
-        hours = [h for h, kw in actual.items() if h >= day_start.timestamp() and h + 3600 <= now.timestamp()]
-        points = [
-            PricePoint(datetime.fromtimestamp(h, timezone.utc), datetime.fromtimestamp(h + 3600, timezone.utc), 0, 0)
-            for h in sorted(hours)
-        ]
-        forecast = sum(solar.slot_kwh(points, self.solar_forecast)) if points else 0.0
-        self.solar_ratio = solar.day_ratio(sum(max(actual[h], 0.0) for h in hours), forecast)
-        self.solar_ratio_day = today
-
-    async def _statistics(self, entity: str, days: int = KEEP_DAYS) -> dict[int, float]:
-        """Hourly mean power (kW) of one sensor, from long-term statistics."""
-        from homeassistant.components.recorder import get_instance
-        from homeassistant.components.recorder.statistics import get_metadata, statistics_during_period
-
-        end = dt_util.utcnow()
-        start = end - timedelta(days=days)
-        recorder = get_instance(self.hass)
-        metadata = await recorder.async_add_executor_job(lambda: get_metadata(self.hass, statistic_ids={entity}))
-        meta = metadata.get(entity)
-        unit = meta[1]["unit_of_measurement"] if meta else None
-        factor = POWER_UNITS.get(unit or "")
-        if factor is None:
-            self._warn(entity, f"{entity} has no long-term statistics in W or kW, so nothing can be learned from it")
-            return {}
-        rows = await recorder.async_add_executor_job(
-            lambda: statistics_during_period(self.hass, start, end, {entity}, "hour", None, {"mean"})
-        )
-        return {int(r["start"]): r["mean"] * factor for r in rows.get(entity, []) if r.get("mean") is not None}
 
     # -- reading sensors ----------------------------------------------------------
 
@@ -477,17 +409,12 @@ class HeatSourceCoordinator(DataUpdateCoordinator[PlanData]):
         horizon = local_day_bounds(today + timedelta(days=1), tz)[1]
         points, unit = self._price_points(now, horizon)
         gas = self._gas_price()
-        cfg = settings.planner_settings(self.options, gas)
+        cfg = replace(settings.planner_settings(self.options, gas), prefer_heat_pump_pct=self.prefer_pct)
         current, since = self._current_source()
 
-        typical_kw = max(float(settings.get(self.options, CONF_HEAT_PUMP_KW)), 0.1)
-        grid_kw = self._power_kw(self._opt(CONF_GRID_ENTITY))
-        if grid_kw is not None and self.options.get(CONF_GRID_FLIP):
-            grid_kw = -grid_kw
-        hp_live = self._power_kw(self._opt(CONF_HEAT_PUMP_POWER_ENTITY))
-        running = hp_live is not None and hp_live >= RUNNING_KW
-        # Now: what would go to the grid if the heat pump were off.
-        surplus_now = max(-grid_kw + (hp_live if running else 0.0), 0.0) if grid_kw is not None else 0.0
+        # Sun is measured now, never forecast: the plan's future intervals have none.
+        solar_kw = self._power_kw(self._opt(CONF_SOLAR_POWER_ENTITY))
+        sun = self._sunny = sunny(solar_kw, self._sunny, float(settings.get(self.options, CONF_SUN_KW)))
         outdoor = self._number(self._opt(CONF_OUTDOOR_ENTITY))
         outdoor_now = outdoor[0] if outdoor else None
         temp_now = outdoor_now if outdoor_now is not None else temperature_at(self.weather_hourly, now)
@@ -495,17 +422,11 @@ class HeatSourceCoordinator(DataUpdateCoordinator[PlanData]):
         cop = CopModel(cfg.cop_heating, self._cop_reading(CONF_COP_HEATING_ENTITY), temp_now)
         cop_dhw = CopModel(cfg.cop_dhw, self._cop_reading(CONF_COP_DHW_ENTITY), temp_now)
 
-        future_surplus, full_days = self._future_surplus(points[1:], now, tz)
-        # Charging the battery counts as surplus now when it fills today anyway.
-        battery_kw = self._power_kw(self._opt(CONF_BATTERY_POWER_ENTITY))
-        battery_fills_today = dt_util.as_local(now).date() in full_days
-        if grid_kw is not None and battery_kw is not None and battery_kw > 0 and battery_fills_today:
-            surplus_now += battery_kw
         intervals: list[Interval] = []
         for i, p in enumerate(points):
             if i == 0:
                 intervals.append(Interval(
-                    p.start, p.end, p.buy, p.sell, temp_now, surplus_now, hp_live if running else typical_kw,
+                    p.start, p.end, p.buy, p.sell, temp_now, sun,
                     cop.measured if cop.measured is not None else cop.at(temp_now),
                     cop_dhw.measured if cop_dhw.measured is not None else cop_dhw.at(temp_now),
                 ))
@@ -514,7 +435,7 @@ class HeatSourceCoordinator(DataUpdateCoordinator[PlanData]):
                 if temp is None:
                     temp = outdoor_now
                 intervals.append(Interval(
-                    p.start, p.end, p.buy, p.sell, temp, future_surplus[i - 1], typical_kw,
+                    p.start, p.end, p.buy, p.sell, temp, False,
                     cop.at(temp), cop_dhw.at(temp),
                 ))
 
@@ -530,56 +451,19 @@ class HeatSourceCoordinator(DataUpdateCoordinator[PlanData]):
             since=since,
             unit=unit or (f"{self.hass.config.currency}/kWh" if self.hass.config.currency else None),
             gas_price=gas,
-            surplus_kw=surplus_now if grid_kw is not None else None,
+            sun=sun,
             settings=cfg,
             missing=missing,
             inputs={
-                "grid_kw": grid_kw,
-                "heat_pump_kw": hp_live,
-                "heat_pump_running": running,
+                "solar_kw": solar_kw,
+                "sun": sun,
                 "outdoor_temperature": outdoor_now,
-                "battery_kw": battery_kw,
-                "solar_live_kw": self._power_kw(self._opt(CONF_SOLAR_POWER_ENTITY)),
-                "solar_ratio_today": self.solar_ratio,
-                "battery_fills_today": battery_fills_today,
-                "battery_full_days": sorted(d.isoformat() for d in full_days),
                 "temperature_used_now": temp_now,
                 "cop_heating_measured": cop.measured,
                 "cop_dhw_measured": cop_dhw.measured,
                 "cop_heating_scale": round(cop.scale, 3),
                 "cop_dhw_scale": round(cop_dhw.scale, 3),
                 "weather_hours": len(self.weather_hourly),
-                "solar_forecast_intervals": len(self.solar_forecast),
-                "house_load_days_learned": self.load.days_learned(),
                 "price_intervals": len(points),
             },
         )
-
-    def _future_surplus(self, points: list[PricePoint], now: datetime, tz) -> tuple[list[float], set]:
-        """Expected sun available to the heat pump in each future interval (kW), and the days the battery fills.
-
-        Solar forecast minus the house's usual load (without the heat pump). With a battery, the
-        excess counts only on days the battery fills anyway (see ``planner.solar_surplus``).
-        Without a forecast or a learned load: none.
-        """
-        if not points or not self.solar_forecast or not self.load:
-            return [0.0] * len(points), set()
-        sun = solar.slot_kwh(points, self.solar_forecast)
-        hours = [(p.end - p.start).total_seconds() / 3600 for p in points]
-        # The forecast can be far off (twice too low all day on 2026-11-29): the rest of today is
-        # scaled by how far off it was so far today, and the next hour follows what the panels make now.
-        today = dt_util.as_local(now).date()
-        ratio = self.solar_ratio if self.solar_ratio_day == today else None
-        if ratio is not None:
-            sun = [s * ratio if dt_util.as_local(p.start).date() == today else s for s, p in zip(sun, points)]
-        live_solar = self._power_kw(self._opt(CONF_SOLAR_POWER_ENTITY))
-        sun = solar.follow_live(sun, points, hours[0], now, live_solar)
-        loads = self.load.expected_kw((p.start for p in points), now.timestamp(), tz)
-        net = [s - load * h if load is not None else 0.0 for s, load, h in zip(sun, loads, hours)]
-        days = [dt_util.as_local(p.start).date() for p in points]
-        soc = self._number(self._opt(CONF_BATTERY_SOC_ENTITY))
-        capacity = float(self.options.get(CONF_BATTERY_CAPACITY) or 0) if soc is not None else 0.0
-        reserve = float(self.options.get(CONF_BATTERY_RESERVE) or 0)
-        start = capacity * min(max(soc[0], 0.0), 100.0) / 100 if soc is not None else 0.0
-        kwh, full_days = solar_surplus(net, days, capacity or None, start, capacity * reserve / 100)
-        return [k / h if h > 0 else 0.0 for k, h in zip(kwh, hours)], (full_days if capacity else set())

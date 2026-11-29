@@ -21,10 +21,6 @@ from homeassistant.helpers.selector import (
 )
 
 from .const import (
-    CONF_BATTERY_CAPACITY,
-    CONF_BATTERY_POWER_ENTITY,
-    CONF_BATTERY_RESERVE,
-    CONF_BATTERY_SOC_ENTITY,
     CONF_BUY_ENTITY,
     CONF_COP_DHW,
     CONF_COP_DHW_ENTITY,
@@ -37,15 +33,10 @@ from .const import (
     CONF_GAS_PRICE_ENTITY,
     CONF_GRID_BACK_MIN,
     CONF_GRID_CONNECTED_STATE,
-    CONF_GRID_ENTITY,
-    CONF_GRID_FLIP,
     CONF_GRID_LOST_MIN,
     CONF_GRID_OVERRIDES,
     CONF_GRID_STATE_ENTITY,
-    CONF_HEAT_PUMP_KW,
-    CONF_HEAT_PUMP_POWER_ENTITY,
     CONF_HOLD_HOURS,
-    CONF_HOUSE_ENTITY,
     CONF_MARGIN_ABS,
     CONF_MARGIN_PCT,
     CONF_MIN_RUN_GAS,
@@ -55,12 +46,14 @@ from .const import (
     CONF_PRICE_SOURCE,
     CONF_SELL_ENTITY,
     CONF_SOLAR_POWER_ENTITY,
+    CONF_SUN_KW,
     CONF_SWITCH,
     CONF_SWITCH_ON,
     CONF_WEATHER_ENTITY,
     DEFAULTS,
     DOMAIN,
     NAME,
+    OBSOLETE_KEYS,
     SENSOR_KEYS,
     SOURCE_SENSORS,
     SOURCE_SERIES,
@@ -87,7 +80,6 @@ def heat_pump_schema() -> dict:
     return {
         vol.Required(CONF_COP_HEATING): TextSelector(),
         vol.Required(CONF_COP_DHW): TextSelector(),
-        vol.Required(CONF_HEAT_PUMP_KW): _num(0.1, 50, 0.1, "kW"),
     }
 
 
@@ -130,15 +122,7 @@ def sensors_schema() -> dict:
         vol.Optional(CONF_WEATHER_ENTITY): EntitySelector(EntitySelectorConfig(domain="weather")),
         vol.Optional(CONF_COP_HEATING_ENTITY): _NUMERIC,
         vol.Optional(CONF_COP_DHW_ENTITY): _NUMERIC,
-        vol.Optional(CONF_GRID_ENTITY): _NUMERIC,
         vol.Optional(CONF_SOLAR_POWER_ENTITY): _NUMERIC,
-        vol.Optional(CONF_GRID_FLIP): BooleanSelector(),
-        vol.Optional(CONF_HEAT_PUMP_POWER_ENTITY): _NUMERIC,
-        vol.Optional(CONF_HOUSE_ENTITY): _NUMERIC,
-        vol.Optional(CONF_BATTERY_SOC_ENTITY): _NUMERIC,
-        vol.Optional(CONF_BATTERY_CAPACITY): _num(0.1, 1000, 0.1, "kWh"),
-        vol.Optional(CONF_BATTERY_RESERVE): _num(0, 100, 1, "%"),
-        vol.Optional(CONF_BATTERY_POWER_ENTITY): _NUMERIC,
     }
 
 
@@ -148,6 +132,7 @@ def behaviour_schema() -> dict:
         vol.Required(CONF_MIN_RUN_GAS): _num(0, 720, 1, "min"),
         vol.Required(CONF_MARGIN_PCT): _num(0, 100, 0.5, "%"),
         vol.Required(CONF_MARGIN_ABS): _num(0, 10, "any"),
+        vol.Required(CONF_SUN_KW): _num(0, 100, 0.1, "kW"),
         vol.Required(CONF_HOLD_HOURS): _num(0, 48, 0.25, "h"),
         vol.Required(CONF_GRID_LOST_MIN): _num(0, 240, 1, "min"),
         vol.Required(CONF_GRID_BACK_MIN): _num(0, 720, 1, "min"),
@@ -301,7 +286,8 @@ class HeatSourceOptionsFlow(OptionsFlow):
     async def async_step_finish(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         if self._data != dict(self.config_entry.data):
             self.hass.config_entries.async_update_entry(self.config_entry, data=self._data)
-        return self.async_create_entry(data=self._options)
+        options = {k: v for k, v in self._options.items() if k not in OBSOLETE_KEYS}
+        return self.async_create_entry(data=options)
 
     async def async_step_source(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         return self.async_show_menu(step_id="source", menu_options=["source_series", "source_sensors"])
@@ -351,7 +337,7 @@ class HeatSourceOptionsFlow(OptionsFlow):
     async def async_step_sensors(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         schema = sensors_schema()
         if user_input is not None:
-            self._options = _clear_emptied(self._options, user_input, SENSOR_KEYS + (CONF_GRID_FLIP, CONF_GRID_CONNECTED_STATE))
+            self._options = _clear_emptied(self._options, user_input, SENSOR_KEYS + (CONF_GRID_CONNECTED_STATE,))
             return await self.async_step_init()
         return self.async_show_form(
             step_id="sensors",

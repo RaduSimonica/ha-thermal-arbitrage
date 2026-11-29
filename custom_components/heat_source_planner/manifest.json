@@ -1,15 +1,14 @@
 {
   "domain": "heat_source_planner",
   "name": "Heat Source Planner",
-  "after_dependencies": ["energy", "weather"],
+  "after_dependencies": ["weather"],
   "codeowners": ["@RaduSimonica"],
   "config_flow": true,
-  "dependencies": ["recorder"],
   "documentation": "https://github.com/RaduSimonica/ha-thermal-arbitrage",
   "integration_type": "service",
   "iot_class": "calculated",
   "issue_tracker": "https://github.com/RaduSimonica/ha-thermal-arbitrage/issues",
   "requirements": [],
   "single_config_entry": true,
-  "version": "0.4.0-snapshot.2"
+  "version": "0.4.0-snapshot.3"
 }

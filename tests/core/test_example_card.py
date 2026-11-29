@@ -7,8 +7,8 @@ import yaml
 
 CARD = Path(__file__).parents[2] / "examples" / "dashboards" / "heat-plan.yaml"
 ROW_FIELDS = {
-    "start", "end", "source", "reason", "buy", "sell", "electricity", "outdoor_temp", "cop", "cop_dhw",
-    "heat_pump_cost", "gas_boiler_cost", "heat_pump_dhw_cost", "gas_boiler_dhw_cost", "dhw_cheaper", "surplus_kw",
+    "start", "end", "source", "reason", "buy", "sell", "outdoor_temp", "cop", "cop_dhw",
+    "heat_pump_cost", "gas_boiler_cost", "heat_pump_dhw_cost", "gas_boiler_dhw_cost", "dhw_cheaper", "sun",
     "cheaper", "cheaper_by", "dhw_cheaper_by",
 }
 
@@ -30,5 +30,5 @@ def test_row_fields_match_the_sensor():
     from custom_components.heat_source_planner.sensor import plan_row
 
     t = datetime(2026, 11, 28, tzinfo=timezone.utc)
-    row = plan_row(Step(Interval(t, t + timedelta(minutes=15), 1.0, 0.5, 5.0, 0.0, 1.5), None, None, "no_data"))
+    row = plan_row(Step(Interval(t, t + timedelta(minutes=15), 1.0, 0.5, 5.0), None, None, "no_data"))
     assert set(row) == ROW_FIELDS
