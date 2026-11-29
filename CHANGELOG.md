@@ -2,40 +2,24 @@
 
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/).
 
-## [0.4.0-snapshot.4] - 2026-11-29
+## [0.4.0] - 2026-11-29
 
-### Changed (breaking)
-- **Hot water is no longer compared.** The decision is for space heating only and the heating controller does not switch hot water apart, so the hot water curve, the boiler's hot water efficiency, the measured hot water COP and the sensors `heat_pump_dhw_cost`, `gas_boiler_dhw_cost`, `dhw_cheaper_by` and `cop_dhw` are gone (with `dhw_cheaper` and the hot water fields of the plan rows; the settings are dropped when the options are saved). The COP sensor is now called *COP* (`sensor.heat_source_planner_cop` on new installs; existing ones keep their entity ID).
-
-### Fixed
-- Entities that the integration no longer has (*Surplus* and the hot water sensors) are removed from the entity registry at start-up instead of staying as unavailable.
-
-## [0.4.0-snapshot.3] - 2026-11-29
-
-A much simpler decision: the heat pump while the sun shines, otherwise the cheaper source. No solar forecast, no battery model.
+A much simpler decision and a grid-loss failover. The heat pump runs while the sun shines; otherwise the cheaper source, with a slider to prefer the heat pump up to a percentage dearer. No solar forecast, no battery model.
 
 ### Added
+- **Grid-loss failover** (while *Control* is on): with a *Grid connection* sensor set (and the state that means connected, default `grid`), the integration switches to gas when the grid has been gone for 5 minutes, whatever the plan or the sun. Gas stays until the grid has been stable for 30 minutes (a drop restarts the wait); then the plan decides again. Both delays on the *Behaviour* page; it wakes up at those moments, not at the next quarter hour. *Behaviour → A lost grid beats a manual change and a forced heat pump* (on by default). Control state `grid_lost`, with `grid_lost_since` and `grid_back_since`; grid events in the action log and the diagnostics.
 - **`number.heat_source_planner_prefer_heat_pump_up_to`** (0 % by default, survives restarts): the heat pump counts as cheaper while it costs at most this much more than gas, to burn less gas for a little money. Reason `preferred`. At a buy price of 1.31 and 15 % it runs from a COP of about 3.4, so on mild days without sun too.
+- Entities that the integration no longer has are removed from the entity registry at start-up instead of staying as unavailable.
 
 ### Changed (breaking)
 - **While there is sun the heat pump runs, whatever the cost (greedy, to burn as little gas as possible); otherwise the cheaper source at the buy price.** Sun = *Solar power* at least *There is sun from* (2 kW, *Behaviour*), until it falls below 75 % of that, so a cloud does not flip it. The sun is measured now: the plan for the coming hours assumes none. The reason is `sun` (was `solar_surplus`); *Recommended source* and the plan rows get `sun`.
 - **The margin applies only to going to the heat pump by price.** Gas comes back as soon as it is cheaper (after the minimum run time), also when the sun goes. Before, a heat pump within 10 % of gas kept running.
 - The heat pump's electricity is always the buy price: costs, *Cheaper by* and break-even are at the buy price.
-- **Removed:** the surplus (grid power, heat pump power, battery state of charge and power), the solar forecast from the Energy dashboard, the learned house load, the battery simulation, today's solar correction and the live follow; the settings *Grid power*, *flip*, *Heat pump power*, *House power*, *Battery state of charge*, *capacity*, *reserve*, *Battery power* and the heat pump's typical power (dropped when the options are saved). *Solar power* stays and is now what tells whether there is sun. `sensor.heat_source_planner_surplus` is gone (delete it under *Entities* if it stays as unavailable); the plan rows lose `surplus_kw` and `electricity`. The integration no longer needs the recorder.
+- **Removed:** the surplus (grid power, heat pump power, battery state of charge and power), the solar forecast from the Energy dashboard, the learned house load and the battery simulation, with the settings *Grid power*, *flip*, *Heat pump power*, *House power*, *Battery state of charge*, *capacity*, *reserve*, *Battery power* and the heat pump's typical power. `sensor.heat_source_planner_surplus` is gone; the plan rows lose `surplus_kw` and `electricity`. The integration no longer needs the recorder.
+- **Hot water is no longer compared.** The decision is for space heating only and the heating controller does not switch hot water apart, so the hot water curve, the boiler's hot water efficiency, the measured hot water COP and the sensors `heat_pump_dhw_cost`, `gas_boiler_dhw_cost`, `dhw_cheaper_by` and `cop_dhw` are gone (with `dhw_cheaper` and the hot water fields of the plan rows). The COP sensor is now called *COP* (`sensor.heat_source_planner_cop` on new installs; existing ones keep their entity ID).
+- Removed settings are dropped when the options are saved; removed entities disappear at start-up.
 
 Why: the solar forecast was too far off to plan on (twice too low on 29 Nov 2026, and the next day's forecast fell from 31 to 22 kWh within five hours, so a planned heat pump run appeared and disappeared), and the battery model added guesses on top. Over 26-29 Nov 2026 the sun rule would have run the heat pump 4-6.5 hours on each sunny day; at about COP 3 on YellowGrid that is some 20 % cheaper than gas when the sun would have been exported and some 30 % dearer when it would have charged the battery for the evening.
-
-## [0.4.0-snapshot.2] - 2026-11-29
-
-### Added
-- **Solar power** setting: what the panels make now. The rest of today's solar forecast is scaled by how far off it was in today's finished hours (from long-term statistics, 0.25× to 3×), and the next hour follows the live reading. On 29 Nov 2026 the forecast was half of what the panels made all day, so the planner thought the battery would not fill and kept gas while the battery took 4 kW of sun.
-
-## [0.4.0-snapshot.1] - 2026-11-28
-
-### Added
-- **Grid-loss failover** (while *Control* is on): with a *Grid connection* sensor set (and the state that means connected, default `grid`), the integration switches to gas when the grid has been gone for 5 minutes, whatever the plan or the battery. Gas stays until the grid has been stable for 30 minutes (a drop restarts the wait); then the plan decides again. Both delays on the *Behaviour* page; it wakes up at those moments, not at the next quarter hour.
-- *Behaviour → A lost grid beats a manual change and a forced heat pump* (on by default).
-- Control state `grid_lost`, with `grid_lost_since` and `grid_back_since`; grid events in the action log and the diagnostics.
 
 ## [0.3.0] - 2026-11-28
 

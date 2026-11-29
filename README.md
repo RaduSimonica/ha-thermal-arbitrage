@@ -19,7 +19,8 @@ Heat with the heat pump or with the gas boiler: the heat pump while the sun shin
 - **The sun is measured now, never forecast.** The plan for the coming hours assumes no sun: it shows what happens on grid power, and the sun switches to the heat pump when it is really there. (Solar forecasts were too far off: on 29 Nov 2026 the panels made twice the forecast, and the next day's forecast changed by a third within hours.)
 - **The costs and *Cheaper by* are at the buy price.** While the heat pump runs on the sun they can still say gas is cheaper; the *reason* `sun` says why it runs.
 - **Without a weather entity** the plan uses the outdoor temperature of now for every hour; without any temperature it uses the measured COP for every hour. With neither a temperature nor a measured COP the heat pump's cost is unknown: the gas costs still show, *Recommended source* lists what is `missing`, and a repair issue says what to set.
-- **Grid losses and hot-water demand are events**, not in the plan.
+- **A heat pump in error is not detected yet** (planned for 0.5). The heating controller does not fall back to gas by itself either: its failover covers losing Home Assistant, not a failed heat pump.
+- **Grid losses are events**, not in the plan.
 - **A manual hold does not survive a restart.** After a restart the integration follows the plan (or the forced mode) again.
 
 ## Install
