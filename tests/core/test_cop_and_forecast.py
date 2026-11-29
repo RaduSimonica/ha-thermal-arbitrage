@@ -5,7 +5,7 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
-from custom_components.heat_source_planner.const import DEFAULT_COP_DHW, DEFAULT_COP_HEATING
+from custom_components.heat_source_planner.const import DEFAULT_COP_HEATING
 from custom_components.heat_source_planner.cop import CopModel, CurveError, parse_curve, usable
 from custom_components.heat_source_planner.forecast import parse_hourly, temperature_at
 
@@ -29,7 +29,6 @@ def test_bad_curves_are_refused(text):
 
 def test_default_curves_are_valid():
     assert parse_curve(DEFAULT_COP_HEATING).at(5) == pytest.approx(3.8)
-    assert parse_curve(DEFAULT_COP_DHW).at(5) == pytest.approx(2.9)
 
 
 def test_a_measured_cop_scales_the_curve():

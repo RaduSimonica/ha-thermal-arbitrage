@@ -30,9 +30,7 @@ def settings(**kw) -> Settings:
     base = dict(
         gas_price=0.317,
         efficiency_heating=0.95,
-        efficiency_dhw=0.85,
         cop_heating=FLAT_COP,
-        cop_dhw=parse_curve("0: 2.5"),
         min_run_heat_pump=timedelta(minutes=30),
         min_run_gas=timedelta(minutes=15),
         margin_pct=10.0,
@@ -51,8 +49,6 @@ def test_cost_of_heat_from_each_source():
     assert c.electricity == pytest.approx(1.3138)
     assert c.heat_pump == pytest.approx(1.3138 / 3.0)
     assert c.gas_boiler == pytest.approx(0.317 / 0.95)
-    assert c.heat_pump_dhw == pytest.approx(1.3138 / 2.5)
-    assert c.gas_boiler_dhw == pytest.approx(0.317 / 0.85)
     assert c.cheaper == GAS_BOILER  # 0.438 against 0.334
     assert c.break_even_cop == pytest.approx(1.3138 / (0.317 / 0.95))
     assert c.break_even_price == pytest.approx(0.317 / 0.95 * 3.0)
@@ -65,16 +61,12 @@ def test_how_much_cheaper_in_percent_of_the_dearer_source():
     free = costs(iv(0, buy=0.0), settings())
     assert free.cheaper == HEAT_PUMP and free.cheaper_by == pytest.approx(100.0)
     assert costs(iv(0, temp=None), settings()).cheaper_by is None
-    dhw = costs(iv(0, buy=0.5), settings())
-    assert dhw.cheaper_dhw == HEAT_PUMP
-    assert dhw.cheaper_by_dhw == pytest.approx((0.317 / 0.85 - 0.5 / 2.5) / (0.317 / 0.85) * 100)
 
 
 def test_without_a_cop_or_a_price_only_the_gas_side_is_known():
     for c in (costs(iv(0, temp=None), settings()), costs(iv(0, buy=None), settings())):
         assert c.gas_boiler == pytest.approx(0.317 / 0.95)
-        assert c.gas_boiler_dhw == pytest.approx(0.317 / 0.85)
-        assert c.heat_pump is None and c.heat_pump_dhw is None and c.cheaper is None
+        assert c.heat_pump is None and c.cheaper is None
     no_cop = costs(iv(0, temp=None), settings())
     assert no_cop.break_even_cop == pytest.approx(1.3138 / (0.317 / 0.95))  # needs only the prices
     assert no_cop.break_even_price is None
@@ -83,10 +75,9 @@ def test_without_a_cop_or_a_price_only_the_gas_side_is_known():
 
 def test_a_known_cop_beats_the_curve_and_needs_no_temperature():
     start = T0
-    known = Interval(start, start + timedelta(minutes=15), 1.3138, 0.9, None, cop=4.0, cop_dhw=3.0)
+    known = Interval(start, start + timedelta(minutes=15), 1.3138, 0.9, None, cop=4.0)
     c = costs(known, settings())
     assert c.cop == 4.0 and c.heat_pump == pytest.approx(1.3138 / 4.0)
-    assert c.heat_pump_dhw == pytest.approx(1.3138 / 3.0)
 
 
 def test_margin_needs_both_the_share_and_the_amount():

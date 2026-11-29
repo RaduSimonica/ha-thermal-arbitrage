@@ -6,9 +6,7 @@ from datetime import timedelta
 from typing import Any, Mapping
 
 from .const import (
-    CONF_COP_DHW,
     CONF_COP_HEATING,
-    CONF_EFFICIENCY_DHW,
     CONF_EFFICIENCY_HEATING,
     CONF_GAS_PRICE,
     CONF_MARGIN_ABS,
@@ -38,9 +36,7 @@ def planner_settings(options: Mapping[str, Any], gas_price: float | None = None)
     return Settings(
         gas_price=float(gas_price if gas_price is not None else get(options, CONF_GAS_PRICE)),
         efficiency_heating=max(float(get(options, CONF_EFFICIENCY_HEATING)), 1.0) / 100,
-        efficiency_dhw=max(float(get(options, CONF_EFFICIENCY_DHW)), 1.0) / 100,
         cop_heating=curve(options, CONF_COP_HEATING),
-        cop_dhw=curve(options, CONF_COP_DHW),
         min_run_heat_pump=timedelta(minutes=float(get(options, CONF_MIN_RUN_HEAT_PUMP))),
         min_run_gas=timedelta(minutes=float(get(options, CONF_MIN_RUN_GAS))),
         margin_pct=max(float(get(options, CONF_MARGIN_PCT)), 0.0),

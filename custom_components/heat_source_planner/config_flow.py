@@ -22,11 +22,8 @@ from homeassistant.helpers.selector import (
 
 from .const import (
     CONF_BUY_ENTITY,
-    CONF_COP_DHW,
-    CONF_COP_DHW_ENTITY,
     CONF_COP_HEATING,
     CONF_COP_HEATING_ENTITY,
-    CONF_EFFICIENCY_DHW,
     CONF_EFFICIENCY_HEATING,
     CONF_FAILOVER_ENTITY,
     CONF_GAS_PRICE,
@@ -79,7 +76,6 @@ HEAT_PUMP_SECTION = "heat_pump"  # collapsed: the defaults suit most users
 def heat_pump_schema() -> dict:
     return {
         vol.Required(CONF_COP_HEATING): TextSelector(),
-        vol.Required(CONF_COP_DHW): TextSelector(),
     }
 
 
@@ -88,7 +84,6 @@ def heat_schema() -> dict:
         vol.Required(CONF_GAS_PRICE): _num(0, 100, "any"),
         vol.Optional(CONF_GAS_PRICE_ENTITY): _NUMERIC,
         vol.Required(CONF_EFFICIENCY_HEATING): _num(50, 120, 0.5, "%"),
-        vol.Required(CONF_EFFICIENCY_DHW): _num(50, 120, 0.5, "%"),
         vol.Required(HEAT_PUMP_SECTION): section(vol.Schema(heat_pump_schema()), {"collapsed": True}),
     }
 
@@ -121,7 +116,6 @@ def sensors_schema() -> dict:
         vol.Optional(CONF_OUTDOOR_ENTITY): _NUMERIC,
         vol.Optional(CONF_WEATHER_ENTITY): EntitySelector(EntitySelectorConfig(domain="weather")),
         vol.Optional(CONF_COP_HEATING_ENTITY): _NUMERIC,
-        vol.Optional(CONF_COP_DHW_ENTITY): _NUMERIC,
         vol.Optional(CONF_SOLAR_POWER_ENTITY): _NUMERIC,
     }
 
@@ -151,7 +145,7 @@ def _suggested(schema: dict, values: dict[str, Any]) -> dict[str, Any]:
 
 
 def heat_errors(values: dict[str, Any]) -> dict[str, str]:
-    for key in (CONF_COP_HEATING, CONF_COP_DHW):
+    for key in (CONF_COP_HEATING,):
         try:
             parse_curve(values.get(key, ""))
         except CurveError:
@@ -162,7 +156,7 @@ def heat_errors(values: dict[str, Any]) -> dict[str, str]:
 def heat_values(values: dict[str, Any]) -> dict[str, Any]:
     """Store the curves in a tidy form."""
     out = dict(values)
-    for key in (CONF_COP_HEATING, CONF_COP_DHW):
+    for key in (CONF_COP_HEATING,):
         out[key] = parse_curve(out[key]).text()
     return out
 

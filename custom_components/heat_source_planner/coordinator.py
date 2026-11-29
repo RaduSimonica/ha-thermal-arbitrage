@@ -24,7 +24,6 @@ from homeassistant.util import dt as dt_util
 from . import settings
 from .const import (
     CONF_BUY_ENTITY,
-    CONF_COP_DHW_ENTITY,
     CONF_COP_HEATING_ENTITY,
     CONF_FAILOVER_ENTITY,
     CONF_GAS_PRICE_ENTITY,
@@ -420,7 +419,6 @@ class HeatSourceCoordinator(DataUpdateCoordinator[PlanData]):
         temp_now = outdoor_now if outdoor_now is not None else temperature_at(self.weather_hourly, now)
         # A measured COP sets the level now; the curve gives how it changes with the temperature.
         cop = CopModel(cfg.cop_heating, self._cop_reading(CONF_COP_HEATING_ENTITY), temp_now)
-        cop_dhw = CopModel(cfg.cop_dhw, self._cop_reading(CONF_COP_DHW_ENTITY), temp_now)
 
         intervals: list[Interval] = []
         for i, p in enumerate(points):
@@ -428,7 +426,6 @@ class HeatSourceCoordinator(DataUpdateCoordinator[PlanData]):
                 intervals.append(Interval(
                     p.start, p.end, p.buy, p.sell, temp_now, sun,
                     cop.measured if cop.measured is not None else cop.at(temp_now),
-                    cop_dhw.measured if cop_dhw.measured is not None else cop_dhw.at(temp_now),
                 ))
             else:
                 temp = temperature_at(self.weather_hourly, p.start)
@@ -436,7 +433,7 @@ class HeatSourceCoordinator(DataUpdateCoordinator[PlanData]):
                     temp = outdoor_now
                 intervals.append(Interval(
                     p.start, p.end, p.buy, p.sell, temp, False,
-                    cop.at(temp), cop_dhw.at(temp),
+                    cop.at(temp),
                 ))
 
         steps = plan(intervals, cfg, current, since, now)
@@ -460,9 +457,7 @@ class HeatSourceCoordinator(DataUpdateCoordinator[PlanData]):
                 "outdoor_temperature": outdoor_now,
                 "temperature_used_now": temp_now,
                 "cop_heating_measured": cop.measured,
-                "cop_dhw_measured": cop_dhw.measured,
                 "cop_heating_scale": round(cop.scale, 3),
-                "cop_dhw_scale": round(cop_dhw.scale, 3),
                 "weather_hours": len(self.weather_hourly),
                 "price_intervals": len(points),
             },

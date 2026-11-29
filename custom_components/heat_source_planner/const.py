@@ -21,9 +21,7 @@ PRICE_KEYS = (CONF_PRICE_SOURCE, CONF_PRICE_ENTITY, CONF_BUY_ENTITY, CONF_SELL_E
 CONF_GAS_PRICE = "gas_price"  # per kWh on the invoice basis (PCS), VAT included
 CONF_GAS_PRICE_ENTITY = "gas_price_entity"  # optional, replaces the number
 CONF_EFFICIENCY_HEATING = "boiler_efficiency_heating_pct"
-CONF_EFFICIENCY_DHW = "boiler_efficiency_dhw_pct"
 CONF_COP_HEATING = "cop_curve_heating"  # "outdoor °C: COP" pairs
-CONF_COP_DHW = "cop_curve_dhw"
 
 # Sensors (options, all optional)
 CONF_SWITCH = "heat_source_switch"
@@ -35,23 +33,25 @@ CONF_GRID_STATE_ENTITY = "grid_state_entity"  # whether the grid is there
 CONF_GRID_CONNECTED_STATE = "grid_connected_state"  # the state that means "connected"
 CONF_FAILOVER_ENTITY = "failover_entity"  # the controller's failover is active: hands off
 CONF_COP_HEATING_ENTITY = "cop_heating_entity"  # a measured COP, fits the curve to the heat pump
-CONF_COP_DHW_ENTITY = "cop_dhw_entity"
 SENSOR_KEYS = (
     CONF_SWITCH,
     CONF_OUTDOOR_ENTITY,
     CONF_WEATHER_ENTITY,
     CONF_SOLAR_POWER_ENTITY,
     CONF_COP_HEATING_ENTITY,
-    CONF_COP_DHW_ENTITY,
     CONF_FAILOVER_ENTITY,
     CONF_GRID_STATE_ENTITY,
 )
 
-# Settings of earlier versions (surplus, solar forecast, battery): dropped when the options are saved
+# Settings of earlier versions (surplus, solar forecast, battery, hot water): dropped when the options are saved
 OBSOLETE_KEYS = (
     "grid_power_entity", "grid_power_flip", "heat_pump_power_entity", "heat_pump_power_kw", "house_power_entity",
     "battery_soc_entity", "battery_power_entity", "battery_capacity_kwh", "battery_reserve_pct",
+    "boiler_efficiency_dhw_pct", "cop_curve_dhw", "cop_dhw_entity",
 )
+
+# Entities of earlier versions: removed from the entity registry at start-up
+RETIRED_SENSORS = ("surplus", "heat_pump_dhw_cost", "gas_boiler_dhw_cost", "dhw_cheaper_by", "cop_dhw")
 
 # What a recommendation can be missing (attribute "missing" and the repair issue)
 MISSING_PRICE = "electricity_price"
@@ -70,14 +70,11 @@ CONF_GRID_OVERRIDES = "grid_overrides"  # a lost grid beats a manual hold and a 
 CONF_SUN_KW = "sun_min_kw"  # there is sun from this much solar power on
 
 DEFAULT_COP_HEATING = "-15: 1.9, -10: 2.2, -5: 2.7, 0: 3.2, 5: 3.8, 10: 4.4, 15: 5.0"
-DEFAULT_COP_DHW = "-15: 1.6, -10: 1.8, -5: 2.1, 0: 2.5, 5: 2.9, 10: 3.3, 15: 3.6"
 
 DEFAULTS = {
     CONF_GAS_PRICE: 0.317,
     CONF_EFFICIENCY_HEATING: 95.0,
-    CONF_EFFICIENCY_DHW: 85.0,
     CONF_COP_HEATING: DEFAULT_COP_HEATING,
-    CONF_COP_DHW: DEFAULT_COP_DHW,
     CONF_SWITCH_ON: HEAT_PUMP,
     CONF_SUN_KW: 2.0,
     CONF_MIN_RUN_HEAT_PUMP: 30,
