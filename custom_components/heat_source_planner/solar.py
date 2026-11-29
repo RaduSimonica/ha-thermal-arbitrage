@@ -131,7 +131,12 @@ def slot_kwh(points: Sequence[PricePoint], forecast: list[Interval]) -> list[flo
 
 
 def follow_live(
-    energies: list[float], points: Sequence[PricePoint], hours: float, now: datetime, live_kw: float | None
+    energies: list[float],
+    points: Sequence[PricePoint],
+    hours: float,
+    now: datetime,
+    live_kw: float | None,
+    fade_hours: float = FADE_HOURS,
 ) -> list[float]:
     """Bend the next hour or so towards what the panels make right now.
 
@@ -145,10 +150,25 @@ def follow_live(
     out = []
     for energy, p in zip(energies, points):
         ahead = max((p.start - now).total_seconds() / 3600, 0.0)
-        fade = exp(-ahead / FADE_HOURS)
+        fade = exp(-ahead / fade_hours)
         if expected_kw >= DAYLIGHT_KW:
             ratio = min(max(live_kw / expected_kw, 0.0), 2.0)
             out.append(max(energy * (1 + (ratio - 1) * fade), 0.0))
         else:
             out.append(max(energy + (live_kw - expected_kw) * hours * fade, 0.0))
     return out
+
+
+MIN_RATIO_KWH = 1.0  # too little forecast so far today to compare with
+RATIO_LIMITS = (0.25, 3.0)
+
+
+def day_ratio(actual_kwh: float, forecast_kwh: float) -> float | None:
+    """How much more (or less) the panels made today than forecast for the same hours.
+
+    None until the forecast for the hours so far is big enough to compare with.
+    """
+    if forecast_kwh < MIN_RATIO_KWH or actual_kwh < 0:
+        return None
+    low, high = RATIO_LIMITS
+    return min(max(actual_kwh / forecast_kwh, low), high)
