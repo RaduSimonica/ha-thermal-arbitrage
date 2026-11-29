@@ -47,6 +47,7 @@ from .const import (
     CONF_PRICE_ENTITY,
     CONF_PRICE_SOURCE,
     CONF_SELL_ENTITY,
+    CONF_SOLAR_POWER_ENTITY,
     CONF_SWITCH,
     CONF_SWITCH_ON,
     CONF_WEATHER_ENTITY,
@@ -68,7 +69,8 @@ _LOGGER = logging.getLogger(__name__)
 
 UNAVAILABLE = ("unknown", "unavailable", "")
 STEP = timedelta(minutes=15)  # the grid used with price sensors (no series)
-OWN_WINDOW = timedelta(seconds=60)  # a device may confirm our switch change late, without our context
+OWN_WINDOW = timedelta(seconds=60)
+  # a device may confirm our switch change late, without our context
 
 
 @dataclass(slots=True)
@@ -113,6 +115,8 @@ class HeatSourceCoordinator(DataUpdateCoordinator[PlanData]):
         self.weather_hourly: dict[int, float] = {}
         self.solar_forecast: list[solar.Interval] = []
         self.has_solar_forecast = False
+        self.solar_ratio: float | None = None  # today: what the panels made / what was forecast, so far
+        self.solar_ratio_day = None
         self._warned: set[str] = set()
         # Acting (the Control switch and the Mode select restore these when they are added)
         self.control_enabled = False
@@ -322,6 +326,7 @@ class HeatSourceCoordinator(DataUpdateCoordinator[PlanData]):
         if self.has_solar_forecast:
             self.solar_forecast = await solar.fetch_forecast(self.hass)
         await self._learn_load()
+        await self._learn_solar_ratio()
         await self.async_refresh()
 
     async def _fetch_weather(self) -> None:
@@ -353,20 +358,43 @@ class HeatSourceCoordinator(DataUpdateCoordinator[PlanData]):
         except Exception:  # noqa: BLE001 - a recorder hiccup must not stop the planner
             _LOGGER.debug("Could not read the statistics of %s", entity, exc_info=True)
 
-    async def _statistics(self, entity: str) -> dict[int, float]:
+    async def _learn_solar_ratio(self) -> None:
+        """Compare what the panels made in today's finished hours with the forecast for them."""
+        entity = self._opt(CONF_SOLAR_POWER_ENTITY)
+        if not entity or not self.solar_forecast:
+            return
+        tz = dt_util.get_default_time_zone()
+        now = dt_util.utcnow()
+        today = dt_util.as_local(now).date()
+        try:
+            actual = await self._statistics(entity, days=1)
+        except Exception:  # noqa: BLE001 - a recorder hiccup must not stop the planner
+            _LOGGER.debug("Could not read the statistics of %s", entity, exc_info=True)
+            return
+        day_start = local_day_bounds(today, tz)[0]
+        hours = [h for h, kw in actual.items() if h >= day_start.timestamp() and h + 3600 <= now.timestamp()]
+        points = [
+            PricePoint(datetime.fromtimestamp(h, timezone.utc), datetime.fromtimestamp(h + 3600, timezone.utc), 0, 0)
+            for h in sorted(hours)
+        ]
+        forecast = sum(solar.slot_kwh(points, self.solar_forecast)) if points else 0.0
+        self.solar_ratio = solar.day_ratio(sum(max(actual[h], 0.0) for h in hours), forecast)
+        self.solar_ratio_day = today
+
+    async def _statistics(self, entity: str, days: int = KEEP_DAYS) -> dict[int, float]:
         """Hourly mean power (kW) of one sensor, from long-term statistics."""
         from homeassistant.components.recorder import get_instance
         from homeassistant.components.recorder.statistics import get_metadata, statistics_during_period
 
         end = dt_util.utcnow()
-        start = end - timedelta(days=KEEP_DAYS)
+        start = end - timedelta(days=days)
         recorder = get_instance(self.hass)
         metadata = await recorder.async_add_executor_job(lambda: get_metadata(self.hass, statistic_ids={entity}))
         meta = metadata.get(entity)
         unit = meta[1]["unit_of_measurement"] if meta else None
         factor = POWER_UNITS.get(unit or "")
         if factor is None:
-            self._warn(entity, f"{entity} has no long-term statistics in W or kW, so the house's load cannot be learned")
+            self._warn(entity, f"{entity} has no long-term statistics in W or kW, so nothing can be learned from it")
             return {}
         rows = await recorder.async_add_executor_job(
             lambda: statistics_during_period(self.hass, start, end, {entity}, "hour", None, {"mean"})
@@ -511,6 +539,8 @@ class HeatSourceCoordinator(DataUpdateCoordinator[PlanData]):
                 "heat_pump_running": running,
                 "outdoor_temperature": outdoor_now,
                 "battery_kw": battery_kw,
+                "solar_live_kw": self._power_kw(self._opt(CONF_SOLAR_POWER_ENTITY)),
+                "solar_ratio_today": self.solar_ratio,
                 "battery_fills_today": battery_fills_today,
                 "battery_full_days": sorted(d.isoformat() for d in full_days),
                 "temperature_used_now": temp_now,
@@ -535,8 +565,16 @@ class HeatSourceCoordinator(DataUpdateCoordinator[PlanData]):
         if not points or not self.solar_forecast or not self.load:
             return [0.0] * len(points), set()
         sun = solar.slot_kwh(points, self.solar_forecast)
-        loads = self.load.expected_kw((p.start for p in points), now.timestamp(), tz)
         hours = [(p.end - p.start).total_seconds() / 3600 for p in points]
+        # The forecast can be far off (twice too low all day on 2026-11-29): the rest of today is
+        # scaled by how far off it was so far today, and the next hour follows what the panels make now.
+        today = dt_util.as_local(now).date()
+        ratio = self.solar_ratio if self.solar_ratio_day == today else None
+        if ratio is not None:
+            sun = [s * ratio if dt_util.as_local(p.start).date() == today else s for s, p in zip(sun, points)]
+        live_solar = self._power_kw(self._opt(CONF_SOLAR_POWER_ENTITY))
+        sun = solar.follow_live(sun, points, hours[0], now, live_solar)
+        loads = self.load.expected_kw((p.start for p in points), now.timestamp(), tz)
         net = [s - load * h if load is not None else 0.0 for s, load, h in zip(sun, loads, hours)]
         days = [dt_util.as_local(p.start).date() for p in points]
         soc = self._number(self._opt(CONF_BATTERY_SOC_ENTITY))

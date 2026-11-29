@@ -39,6 +39,7 @@ CONF_BATTERY_SOC_ENTITY = "battery_soc_entity"
 CONF_BATTERY_CAPACITY = "battery_capacity_kwh"
 CONF_BATTERY_RESERVE = "battery_reserve_pct"  # the battery does not discharge below this
 CONF_BATTERY_POWER_ENTITY = "battery_power_entity"  # positive = charging
+CONF_SOLAR_POWER_ENTITY = "solar_power_entity"  # what the panels make now: corrects today's forecast
 CONF_GRID_STATE_ENTITY = "grid_state_entity"  # whether the grid is there
 CONF_GRID_CONNECTED_STATE = "grid_connected_state"  # the state that means "connected"
 CONF_FAILOVER_ENTITY = "failover_entity"  # the controller's failover is active: hands off
@@ -59,6 +60,7 @@ SENSOR_KEYS = (
     CONF_COP_DHW_ENTITY,
     CONF_FAILOVER_ENTITY,
     CONF_GRID_STATE_ENTITY,
+    CONF_SOLAR_POWER_ENTITY,
 )
 
 # What a recommendation can be missing (attribute "missing" and the repair issue)

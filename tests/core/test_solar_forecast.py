@@ -113,3 +113,12 @@ def test_a_night_gap_is_not_a_period():
     assert night == [0.0] * 4
     first_next = solar.slot_kwh(quarter_hours("2026-11-11T05:30:00+00:00", 2), intervals)
     assert first_next[0] > 0  # the 69 Wh up to 06:00 starts at the 05:07 stamp
+
+
+def test_day_ratio_compares_today_so_far_and_is_bounded():
+    from custom_components.heat_source_planner.solar import day_ratio
+
+    assert day_ratio(21.3, 9.6) == pytest.approx(21.3 / 9.6)  # 2026-11-29: twice the forecast
+    assert day_ratio(0.4, 0.5) is None  # too little forecast so far to tell
+    assert day_ratio(50, 5) == 3.0
+    assert day_ratio(0.1, 5) == 0.25

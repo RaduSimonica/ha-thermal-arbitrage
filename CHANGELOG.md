@@ -2,6 +2,11 @@
 
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.4.0-snapshot.2] - 2026-11-29
+
+### Added
+- **Solar power** setting: what the panels make now. The rest of today's solar forecast is scaled by how far off it was in today's finished hours (from long-term statistics, 0.25× to 3×), and the next hour follows the live reading. On 29 Nov 2026 the forecast was half of what the panels made all day, so the planner thought the battery would not fill and kept gas while the battery took 4 kW of sun.
+
 ## [0.4.0-snapshot.1] - 2026-11-28
 
 ### Added
