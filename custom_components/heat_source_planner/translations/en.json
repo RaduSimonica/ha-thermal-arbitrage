@@ -65,12 +65,18 @@
           "outdoor_temperature_entity": "Outdoor temperature",
           "weather_entity": "Weather (hourly forecast)",
           "cop_heating_entity": "Measured COP",
-          "solar_power_entity": "Solar power"
+          "solar_power_entity": "Solar power",
+          "heat_pump_error_entities": "Heat pump error sensors",
+          "backup_heater_entities": "Backup heater sensors",
+          "defrost_entity": "Defrost sensor"
         },
         "data_description": {
           "heat_source_switch": "Tells which source runs now and since when. The integration sets it only while its *Control* switch is on.",
           "grid_state_entity": "A sensor that tells whether the grid is there (e.g. the inverter's active AC input). When the grid is gone for a while and *Control* is on, the integration switches to gas.",
           "grid_connected_state": "The state of that sensor that means connected, e.g. `grid`; `on` for a binary sensor.",
+          "heat_pump_error_entities": "Sensors with the heat pump's error state, e.g. ESPAltherma's indoor and outdoor error codes. A problem = on, a number other than 0, or a text other than Normal/OK/Online. While *Control* is on, a problem that lasts goes to gas; unavailable does not count.",
+          "backup_heater_entities": "On while the heat pump's backup heater (resistive, COP 1) runs, e.g. ESPAltherma's backup heater steps. While *Control* is on, a backup heater that keeps running goes to gas for a while.",
+          "defrost_entity": "On while the heat pump defrosts. Meanwhile the integration does not switch for the plan (a heat pump error or the grid still do).",
           "failover_entity": "A sensor that is on while the heating controller runs by itself (for example after it lost contact with Home Assistant, until it hands control back). Meanwhile the integration leaves the heat source switch alone.",
           "cop_heating_entity": "A sensor with the heat pump's COP, best one that is always available (e.g. today's COP). It sets the COP now, and the curve is scaled to it for the coming hours.",
           "solar_power_entity": "What the panels make now (all of them). While it is above *There is sun from* (Behaviour) the heat pump runs, whatever the cost. Measured now: the plan for the coming hours assumes no sun."
@@ -164,12 +170,18 @@
           "outdoor_temperature_entity": "Outdoor temperature",
           "weather_entity": "Weather (hourly forecast)",
           "cop_heating_entity": "Measured COP",
-          "solar_power_entity": "Solar power"
+          "solar_power_entity": "Solar power",
+          "heat_pump_error_entities": "Heat pump error sensors",
+          "backup_heater_entities": "Backup heater sensors",
+          "defrost_entity": "Defrost sensor"
         },
         "data_description": {
           "heat_source_switch": "Tells which source runs now and since when. The integration sets it only while its *Control* switch is on.",
           "grid_state_entity": "A sensor that tells whether the grid is there (e.g. the inverter's active AC input). When the grid is gone for a while and *Control* is on, the integration switches to gas.",
           "grid_connected_state": "The state of that sensor that means connected, e.g. `grid`; `on` for a binary sensor.",
+          "heat_pump_error_entities": "Sensors with the heat pump's error state, e.g. ESPAltherma's indoor and outdoor error codes. A problem = on, a number other than 0, or a text other than Normal/OK/Online. While *Control* is on, a problem that lasts goes to gas; unavailable does not count.",
+          "backup_heater_entities": "On while the heat pump's backup heater (resistive, COP 1) runs, e.g. ESPAltherma's backup heater steps. While *Control* is on, a backup heater that keeps running goes to gas for a while.",
+          "defrost_entity": "On while the heat pump defrosts. Meanwhile the integration does not switch for the plan (a heat pump error or the grid still do).",
           "failover_entity": "A sensor that is on while the heating controller runs by itself (for example after it lost contact with Home Assistant, until it hands control back). Meanwhile the integration leaves the heat source switch alone.",
           "cop_heating_entity": "A sensor with the heat pump's COP, best one that is always available (e.g. today's COP). It sets the COP now, and the curve is scaled to it for the coming hours.",
           "solar_power_entity": "What the panels make now (all of them). While it is above *There is sun from* (Behaviour) the heat pump runs, whatever the cost. Measured now: the plan for the coming hours assumes no sun."
@@ -187,14 +199,22 @@
           "manual_hold_hours": "After a manual change, wait",
           "grid_lost_minutes": "Grid gone for, then gas",
           "grid_back_minutes": "Grid stable for, then back to the plan",
-          "grid_overrides": "A lost grid beats a manual change and a forced heat pump"
+          "grid_overrides": "A lost grid beats a manual change and a forced heat pump",
+          "heat_pump_error_minutes": "Heat pump error for, then gas",
+          "heat_pump_ok_minutes": "No error for, then back to the plan",
+          "backup_heater_minutes": "Backup heater on for, then gas",
+          "backup_heater_gas_minutes": "Then gas for at least"
         },
         "data_description": {
           "sun_min_kw": "From this solar power on the heat pump runs, even if gas is cheaper, to burn as little gas as possible; about what the heat pump draws. It stops when the solar power falls below 75 % of this, so a cloud does not flip it.",
           "manual_hold_hours": "When you (or anything else) flip the heat source switch while *Control* is on, the integration leaves it alone this long, then follows the plan again. Choosing a mode ends the wait early. 0 = no wait.",
           "grid_lost_minutes": "Short drops do not count. Works only while *Control* is on and a grid connection sensor is set.",
           "grid_back_minutes": "Gas stays until the grid has been back this long without a drop; then the plan decides, so the heat pump returns only if it is the cheaper source.",
-          "grid_overrides": "On: without the grid it is gas, even after a manual change or with the mode on Heat pump, so the heat pump does not empty the battery. Off: those win, and a lost grid only overrides the plan."
+          "grid_overrides": "On: without the grid it is gas, even after a manual change or with the mode on Heat pump, so the heat pump does not empty the battery. Off: those win, and a lost grid only overrides the plan.",
+          "heat_pump_error_minutes": "Short errors do not count. A heat pump error beats everything but the controller running on its own: a manual change, a forced heat pump and the sun.",
+          "heat_pump_ok_minutes": "Gas stays until no error has been reported this long; then the plan decides.",
+          "backup_heater_minutes": "The backup heater heats at COP 1, so gas is cheaper and cleaner.",
+          "backup_heater_gas_minutes": "On gas the backup heater stops, so this is how long gas stays before the heat pump may try again."
         }
       }
     },
@@ -266,7 +286,10 @@
           "failover": "Controller running on its own",
           "no_data": "No recommendation",
           "no_switch": "No heat source switch",
-          "grid_lost": "Grid lost: gas"
+          "grid_lost": "Grid lost: gas",
+          "heat_pump_error": "Heat pump error: gas",
+          "backup_heater": "Backup heater: gas",
+          "defrost": "Defrosting: waiting"
         }
       }
     },

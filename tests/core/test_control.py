@@ -123,3 +123,58 @@ def test_without_overrides_a_hold_and_a_forced_heat_pump_win():
 def test_the_controllers_own_failover_still_wins():
     assert d(current=HEAT_PUMP, grid_lost=True, failover=True).state == STATE_FAILOVER
     assert d(enabled=False, current=HEAT_PUMP, grid_lost=True).state == STATE_OFF
+
+
+# -- heat pump health -------------------------------------------------------------------
+
+from custom_components.heat_source_planner.control import (  # noqa: E402
+    STATE_BACKUP_HEATER,
+    STATE_DEFROST,
+    STATE_HP_ERROR,
+    any_fault,
+    fault,
+)
+
+
+@pytest.mark.parametrize(("state", "expected"), [
+    ("0", False), ("0.0", False), ("7", True), ("-1", True),
+    ("Normal", False), ("normal", False), ("Online", False), ("OK", False), ("off", False),
+    ("Offline", True), ("E7-01", True), ("on", True),
+    ("unavailable", None), ("unknown", None), ("", None), (None, None),
+])
+def test_what_counts_as_a_problem(state, expected):
+    assert fault(state) is expected
+
+
+def test_any_problem_among_several_sensors():
+    assert any_fault(["0", "Normal"]) is False
+    assert any_fault(["0", "A5"]) is True
+    assert any_fault(["unavailable", "0"]) is False  # the one that says something is fine
+    assert any_fault(["unavailable", None]) is None
+
+
+def test_a_heat_pump_error_means_gas_and_beats_a_hold_and_a_forced_heat_pump():
+    for kw in ({}, {"hold_until": NOW + timedelta(hours=1)}, {"mode": HEAT_PUMP}):
+        decision = d(current=HEAT_PUMP, heat_pump_error=True, **kw)
+        assert decision.state == STATE_HP_ERROR and decision.target == GAS_BOILER
+    assert d(current=GAS_BOILER, heat_pump_error=True).target is None  # already on gas
+
+
+def test_the_backup_heater_means_gas():
+    decision = d(current=HEAT_PUMP, backup_heater=True)
+    assert decision.state == STATE_BACKUP_HEATER and decision.target == GAS_BOILER
+
+
+def test_the_controller_and_the_grid_come_before_a_heat_pump_error():
+    assert d(current=HEAT_PUMP, heat_pump_error=True, failover=True).state == STATE_FAILOVER
+    assert d(current=HEAT_PUMP, heat_pump_error=True, grid_lost=True).state == STATE_GRID_LOST
+
+
+def test_no_switching_for_the_plan_during_a_defrost():
+    decision = d(planned=HEAT_PUMP, current=GAS_BOILER, defrost=True)
+    assert decision.state == STATE_DEFROST and decision.target is None
+    assert d(planned=GAS_BOILER, current=GAS_BOILER, defrost=True).state == STATE_FOLLOWING  # nothing to change
+    assert d(mode=GAS_BOILER, current=HEAT_PUMP, defrost=True).target is None  # a forced mode waits too
+    # Safety does not wait for a defrost.
+    assert d(current=HEAT_PUMP, heat_pump_error=True, defrost=True).target == GAS_BOILER
+    assert d(current=HEAT_PUMP, grid_lost=True, defrost=True).target == GAS_BOILER

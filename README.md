@@ -19,7 +19,9 @@ Heat with the heat pump or with the gas boiler: the heat pump while the sun shin
 - **The sun is measured now, never forecast.** The plan for the coming hours assumes no sun: it shows what happens on grid power, and the sun switches to the heat pump when it is really there. (Solar forecasts were too far off: on 29 Nov 2026 the panels made twice the forecast, and the next day's forecast changed by a third within hours.)
 - **The costs and *Cheaper by* are at the buy price.** While the heat pump runs on the sun they can still say gas is cheaper; the *reason* `sun` says why it runs.
 - **Without a weather entity** the plan uses the outdoor temperature of now for every hour; without any temperature it uses the measured COP for every hour. With neither a temperature nor a measured COP the heat pump's cost is unknown: the gas costs still show, *Recommended source* lists what is `missing`, and a repair issue says what to set.
-- **Grid losses and hot-water demand are events**, not in the plan.
+- **A heat pump error is seen only through the sensors you give** (e.g. ESPAltherma's error codes). The heating controller does not fall back to gas by itself: its failover covers losing Home Assistant, not a failed heat pump. An error sensor that is unavailable (ESPAltherma offline) does not count as an error.
+- **The backup heater can also run for hot water** (the heat pump heats the tank on its own). A long backup heater run for hot water then sends space heating to gas for a while too.
+- **Grid losses are events**, not in the plan.
 - **A manual hold does not survive a restart.** After a restart the integration follows the plan (or the forced mode) again.
 
 ## Install
@@ -44,8 +46,11 @@ HACS → Custom repositories → add this repository as *Integration* → instal
 | Outdoor temperature, weather entity | the COP from the curve; the hourly forecast for the coming hours |
 | Measured COP (best one that always has a value, e.g. today's COP) | sets the COP now and scales the curve to it |
 | Solar power | what the panels make now (all of them): is there sun? |
+| Heat pump error sensors (one or more) | e.g. ESPAltherma's indoor and outdoor error codes: a problem (on, a number other than 0, a text other than *Normal*/*OK*/*Online*) that lasts means gas |
+| Backup heater sensors (one or more) | e.g. ESPAltherma's backup heater steps: a backup heater that keeps running means gas for a while |
+| Defrost sensor | no switching for the plan while the heat pump defrosts |
 
-Everything can be changed later under *Configure*, which also has **Behaviour**: minimum run times (30 min heat pump, 15 min gas), the margin (leave gas for the heat pump by price only when it is cheaper by at least 10 % **and** 0.02 per kWh of heat), the sun rule (sun from 2 kW), how long to wait after a manual change (2 h), and the grid-loss failover: gas after 5 min without the grid, back to the plan after 30 min of stable grid, and whether a lost grid beats a manual change and a forced heat pump (on).
+Everything can be changed later under *Configure*, which also has **Behaviour**: minimum run times (30 min heat pump, 15 min gas), the margin (leave gas for the heat pump by price only when it is cheaper by at least 10 % **and** 0.02 per kWh of heat), the sun rule (sun from 2 kW), how long to wait after a manual change (2 h), and the grid-loss failover: gas after 5 min without the grid, back to the plan after 30 min of stable grid, whether a lost grid beats a manual change and a forced heat pump (on), and the heat pump's health: gas after 5 min of an error, back after 30 min without one; gas after 10 min of backup heater, for at least 120 min.
 
 ## How it decides
 
@@ -70,7 +75,10 @@ The integration sets the heat source switch only while **`switch.heat_source_pla
 - **The controller wins when it runs on its own.** While the *Controller running on its own* sensor is on (for example while the controller hands control back after losing contact with Home Assistant), the switch is left alone. While contact is lost the switch is unavailable anyway: the state is `no_switch`.
 - **No data, no change.** Without a recommendation (no price, no COP) it does nothing.
 - **Grid lost → gas.** With a *Grid connection* sensor set: when the grid has been gone for 5 minutes it switches to gas, whatever the plan or the battery level. Short drops do not count. Gas stays until the grid has been back for 30 minutes without a drop; then the plan decides, so the heat pump returns only if it is the cheaper source. By default this also beats a manual change and the mode *Heat pump* (*Behaviour*, so the heat pump does not empty the battery); the controller running on its own still wins. An unavailable grid sensor is not taken for a lost grid.
-- **`sensor.heat_source_planner_control_state`** says what it does: `off`, `following_plan`, `forced`, `manual_hold` (with `hold_until`), `failover`, `grid_lost` (with `grid_lost_since`, `grid_back_since`), `no_data`, `no_switch`; with `last_action` and when. The diagnostics file has the last 20 actions.
+- **Heat pump error → gas.** With *Heat pump error sensors* set: when any of them has reported a problem for 5 minutes, it switches to gas, whatever the plan, the sun, a manual change or the mode. Gas stays until none has reported a problem for 30 minutes; then the plan decides. Only the controller running on its own and a lost grid come first.
+- **Backup heater → gas.** With *Backup heater sensors* set: when the backup heater (resistive, COP 1) has run for 10 minutes, it switches to gas for at least 2 hours, then the heat pump may try again.
+- **No switching during a defrost.** With a *Defrost sensor* set: a change for the plan or the mode waits until the defrost is over. An error or a lost grid does not wait.
+- **`sensor.heat_source_planner_control_state`** says what it does: `off`, `following_plan`, `forced`, `manual_hold` (with `hold_until`), `failover`, `grid_lost` (with `grid_lost_since`, `grid_back_since`), `heat_pump_error` (with `heat_pump_error_since`, `heat_pump_ok_since`), `backup_heater` (with `backup_heater_since`), `defrost`, `no_data`, `no_switch`; with `last_action` and when. The diagnostics file has the last 20 actions.
 
 ## Entities
 
