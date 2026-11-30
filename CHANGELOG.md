@@ -2,6 +2,14 @@
 
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.5.0-snapshot.1] - 2026-11-30
+
+### Added
+- **Heat pump error → gas** (while *Control* is on): with *Heat pump error sensors* set (one or more, e.g. ESPAltherma's indoor and outdoor error codes), the integration switches to gas when any of them has reported a problem for 5 minutes: on, a number other than 0, or a text other than *Normal*/*OK*/*Online*. It beats the plan, the sun, a manual change and a forced heat pump; only the controller running on its own and a lost grid come first. Gas stays until none has reported a problem for 30 minutes. An unavailable sensor does not count.
+- **Backup heater → gas**: with *Backup heater sensors* set (e.g. ESPAltherma's backup heater steps), a backup heater that has run for 10 minutes means gas for at least 2 hours (it heats at COP 1, so gas is cheaper and cleaner), then the heat pump may try again.
+- **No switching during a defrost**: with a *Defrost sensor* set, a change for the plan or the mode waits until the defrost is over. An error or a lost grid does not wait.
+- The four delays on the *Behaviour* page. Control states `heat_pump_error`, `backup_heater` and `defrost`, with `heat_pump_error_since`, `heat_pump_ok_since` and `backup_heater_since`; the events in the action log and the diagnostics.
+
 ## [0.4.0] - 2026-11-29
 
 A much simpler decision and a grid-loss failover. The heat pump runs while the sun shines; otherwise the cheaper source, with a slider to prefer the heat pump up to a percentage dearer. No solar forecast, no battery model.

@@ -32,6 +32,9 @@ CONF_SOLAR_POWER_ENTITY = "solar_power_entity"  # what the panels make now: is t
 CONF_GRID_STATE_ENTITY = "grid_state_entity"  # whether the grid is there
 CONF_GRID_CONNECTED_STATE = "grid_connected_state"  # the state that means "connected"
 CONF_FAILOVER_ENTITY = "failover_entity"  # the controller's failover is active: hands off
+CONF_HP_ERROR_ENTITIES = "heat_pump_error_entities"  # error codes/types: any problem for a while -> gas
+CONF_BACKUP_HEATER_ENTITIES = "backup_heater_entities"  # the backup heater runs (COP 1) -> gas for a while
+CONF_DEFROST_ENTITY = "defrost_entity"  # the heat pump defrosts: no switching for the plan meanwhile
 CONF_COP_HEATING_ENTITY = "cop_heating_entity"  # a measured COP, fits the curve to the heat pump
 SENSOR_KEYS = (
     CONF_SWITCH,
@@ -41,6 +44,9 @@ SENSOR_KEYS = (
     CONF_COP_HEATING_ENTITY,
     CONF_FAILOVER_ENTITY,
     CONF_GRID_STATE_ENTITY,
+    CONF_HP_ERROR_ENTITIES,
+    CONF_BACKUP_HEATER_ENTITIES,
+    CONF_DEFROST_ENTITY,
 )
 
 # Settings of earlier versions (surplus, solar forecast, battery, hot water): dropped when the options are saved
@@ -67,6 +73,10 @@ CONF_HOLD_HOURS = "manual_hold_hours"  # after a manual flip, leave the switch a
 CONF_GRID_LOST_MIN = "grid_lost_minutes"  # grid gone this long -> gas
 CONF_GRID_BACK_MIN = "grid_back_minutes"  # grid stable this long -> the plan decides again
 CONF_GRID_OVERRIDES = "grid_overrides"  # a lost grid beats a manual hold and a forced heat pump
+CONF_HP_ERROR_MIN = "heat_pump_error_minutes"  # an error this long -> gas
+CONF_HP_OK_MIN = "heat_pump_ok_minutes"  # no error this long -> the plan decides again
+CONF_BACKUP_HEATER_MIN = "backup_heater_minutes"  # the backup heater this long -> gas
+CONF_BACKUP_HEATER_GAS_MIN = "backup_heater_gas_minutes"  # then gas this long before the heat pump may try again
 CONF_SUN_KW = "sun_min_kw"  # there is sun from this much solar power on
 
 DEFAULT_COP_HEATING = "-15: 1.9, -10: 2.2, -5: 2.7, 0: 3.2, 5: 3.8, 10: 4.4, 15: 5.0"
@@ -86,4 +96,8 @@ DEFAULTS = {
     CONF_GRID_LOST_MIN: 5,
     CONF_GRID_BACK_MIN: 30,
     CONF_GRID_OVERRIDES: True,
+    CONF_HP_ERROR_MIN: 5,
+    CONF_HP_OK_MIN: 30,
+    CONF_BACKUP_HEATER_MIN: 10,
+    CONF_BACKUP_HEATER_GAS_MIN: 120,
 }

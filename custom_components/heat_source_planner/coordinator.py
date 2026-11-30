@@ -23,8 +23,12 @@ from homeassistant.util import dt as dt_util
 
 from . import settings
 from .const import (
+    CONF_BACKUP_HEATER_ENTITIES,
+    CONF_BACKUP_HEATER_GAS_MIN,
+    CONF_BACKUP_HEATER_MIN,
     CONF_BUY_ENTITY,
     CONF_COP_HEATING_ENTITY,
+    CONF_DEFROST_ENTITY,
     CONF_FAILOVER_ENTITY,
     CONF_GAS_PRICE_ENTITY,
     CONF_GRID_BACK_MIN,
@@ -33,6 +37,9 @@ from .const import (
     CONF_GRID_OVERRIDES,
     CONF_GRID_STATE_ENTITY,
     CONF_HOLD_HOURS,
+    CONF_HP_ERROR_ENTITIES,
+    CONF_HP_ERROR_MIN,
+    CONF_HP_OK_MIN,
     CONF_OUTDOOR_ENTITY,
     CONF_PRICE_ENTITY,
     CONF_PRICE_SOURCE,
@@ -50,7 +57,7 @@ from .const import (
     MISSING_PRICE,
     SOURCE_SENSORS,
 )
-from .control import MODE_AUTO, STATE_OFF, Decision, GridWatch, decide
+from .control import MODE_AUTO, STATE_FOLLOWING, STATE_OFF, Decision, Watch, any_fault, decide
 from .cop import CopModel, usable
 from .forecast import POWER_UNITS, parse_hourly, temperature_at
 from .planner import REASON_NO_DATA, Interval, Settings, Step, next_change, plan, sunny
@@ -115,8 +122,10 @@ class HeatSourceCoordinator(DataUpdateCoordinator[PlanData]):
         self._own_contexts: deque[str] = deque(maxlen=20)
         self._requested: tuple[str, datetime] | None = None  # switch state we asked for, and when
         self._act_lock = asyncio.Lock()
-        self.grid = GridWatch()
-        self._grid_wakeup: Callable[[], None] | None = None
+        self.grid = Watch()
+        self.heat_pump_error = Watch()  # "connected" = no error
+        self.backup_heater = Watch()  # "connected" = the backup heater is off
+        self._wakeup: Callable[[], None] | None = None
         self._control_listeners: list[Callable[[], None]] = []
 
     def _opt(self, key: str) -> Any:
@@ -147,6 +156,9 @@ class HeatSourceCoordinator(DataUpdateCoordinator[PlanData]):
                 self._opt(CONF_SWITCH),
                 self._opt(CONF_FAILOVER_ENTITY),
                 self._opt(CONF_GRID_STATE_ENTITY),
+                self._opt(CONF_DEFROST_ENTITY),
+                *self._entities(CONF_HP_ERROR_ENTITIES),
+                *self._entities(CONF_BACKUP_HEATER_ENTITIES),
             ) if e
         ]
         if watched:
@@ -160,7 +172,7 @@ class HeatSourceCoordinator(DataUpdateCoordinator[PlanData]):
             async_track_utc_time_change(self.hass, self._hourly, minute=5, second=30)
         )
         self.config_entry.async_on_unload(self.async_add_listener(self._updated))
-        self.config_entry.async_on_unload(self._cancel_grid_wakeup)
+        self.config_entry.async_on_unload(self._cancel_wakeup)
         await self.async_refresh()
         self.config_entry.async_create_background_task(self.hass, self._refresh_weather(), f"{DOMAIN} weather")
 
@@ -234,16 +246,29 @@ class HeatSourceCoordinator(DataUpdateCoordinator[PlanData]):
             planned = step.source if step is not None and step.reason != REASON_NO_DATA else None
             failover = self._is_on(self._opt(CONF_FAILOVER_ENTITY))
             current, _ = self._current_source()
-            lost_after, back_after = self._grid_delays()
-            was_lost = self.grid.active
-            grid_lost = self.grid.update(self._grid_connected(), now, lost_after, back_after)
-            if grid_lost != was_lost:
-                self._log("grid_lost" if grid_lost else "grid_back", None, now)
-            self._schedule_grid_wakeup(lost_after, back_after)
+            changed = False
+            watches = []
+            for watch, ok, delays, (on, off) in (
+                (self.grid, self._grid_connected(), self._delays(CONF_GRID_LOST_MIN, CONF_GRID_BACK_MIN),
+                 ("grid_lost", "grid_back")),
+                (self.heat_pump_error, self._clear(CONF_HP_ERROR_ENTITIES),
+                 self._delays(CONF_HP_ERROR_MIN, CONF_HP_OK_MIN), ("heat_pump_error", "heat_pump_ok")),
+                (self.backup_heater, self._clear(CONF_BACKUP_HEATER_ENTITIES),
+                 self._delays(CONF_BACKUP_HEATER_MIN, CONF_BACKUP_HEATER_GAS_MIN),
+                 ("backup_heater", "backup_heater_done")),
+            ):
+                was = watch.active
+                if watch.update(ok, now, *delays) != was:
+                    self._log(on if watch.active else off, None, now)
+                    changed = True
+                watches.append((watch, delays))
+            self._schedule_wakeup(watches)
             decision = decide(
                 enabled=self.control_enabled, mode=self.mode, planned=planned, current=current,
-                failover=failover, hold_until=self.hold_until, now=now, grid_lost=grid_lost,
+                failover=failover, hold_until=self.hold_until, now=now, grid_lost=self.grid.active,
                 grid_overrides=bool(settings.get(self.options, CONF_GRID_OVERRIDES)),
+                heat_pump_error=self.heat_pump_error.active, backup_heater=self.backup_heater.active,
+                defrost=self._is_on(self._opt(CONF_DEFROST_ENTITY)),
             )
             if decision.target is not None:
                 entity = self._opt(CONF_SWITCH)
@@ -260,9 +285,9 @@ class HeatSourceCoordinator(DataUpdateCoordinator[PlanData]):
                     self._warn(f"switch:{entity}", f"Could not set {entity}")
                     _LOGGER.debug("Setting %s failed", entity, exc_info=True)
                 else:
-                    reason = step.reason if decision.state != "forced" and step else decision.state
+                    reason = step.reason if decision.state == STATE_FOLLOWING and step else decision.state
                     self._log("switched", decision.target, now, reason)
-            if decision != self.decision or decision.target is not None or grid_lost != was_lost:
+            if decision != self.decision or decision.target is not None or changed:
                 self.decision = decision
                 self._control_changed()
 
@@ -273,30 +298,44 @@ class HeatSourceCoordinator(DataUpdateCoordinator[PlanData]):
         wanted = str(settings.get(self.options, CONF_GRID_CONNECTED_STATE) or "").strip().lower()
         return state.state.strip().lower() == wanted
 
-    def _grid_delays(self) -> tuple[timedelta, timedelta]:
+    def _entities(self, key: str) -> list[str]:
+        value = self.options.get(key) or []
+        return [value] if isinstance(value, str) else list(value)
+
+    def _clear(self, key: str) -> bool | None:
+        """No problem reported by any of these sensors (None: none of them says anything)."""
+        entities = self._entities(key)
+        if not entities:
+            return None
+        states = [s.state if (s := self.hass.states.get(e)) else None for e in entities]
+        problem = any_fault(states)
+        return None if problem is None else not problem
+
+    def _delays(self, on_key: str, off_key: str) -> tuple[timedelta, timedelta]:
         return (
-            timedelta(minutes=float(settings.get(self.options, CONF_GRID_LOST_MIN))),
-            timedelta(minutes=float(settings.get(self.options, CONF_GRID_BACK_MIN))),
+            timedelta(minutes=float(settings.get(self.options, on_key))),
+            timedelta(minutes=float(settings.get(self.options, off_key))),
         )
 
     @callback
-    def _cancel_grid_wakeup(self) -> None:
-        if self._grid_wakeup is not None:
-            self._grid_wakeup()
-            self._grid_wakeup = None
+    def _cancel_wakeup(self) -> None:
+        if self._wakeup is not None:
+            self._wakeup()
+            self._wakeup = None
 
     @callback
-    def _schedule_grid_wakeup(self, lost_after: timedelta, back_after: timedelta) -> None:
-        self._cancel_grid_wakeup()
-        deadline = self.grid.next_deadline(lost_after, back_after)
-        if deadline is not None:
-            self._grid_wakeup = async_track_point_in_utc_time(
-                self.hass, self._grid_due, deadline + timedelta(seconds=1)
+    def _schedule_wakeup(self, watches: list[tuple[Watch, tuple[timedelta, timedelta]]]) -> None:
+        """Wake up at the first moment a watch may change on its own (a delay running out)."""
+        self._cancel_wakeup()
+        deadlines = [d for w, delays in watches if (d := w.next_deadline(*delays)) is not None]
+        if deadlines:
+            self._wakeup = async_track_point_in_utc_time(
+                self.hass, self._due, min(deadlines) + timedelta(seconds=1)
             )
 
     @callback
-    def _grid_due(self, _now: datetime) -> None:
-        self._grid_wakeup = None
+    def _due(self, _now: datetime) -> None:
+        self._wakeup = None
         self.hass.async_create_task(self.async_act())
 
     def _is_on(self, entity_id: str | None) -> bool:

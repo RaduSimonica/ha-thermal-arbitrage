@@ -50,6 +50,8 @@ async def async_get_config_entry_diagnostics(hass: HomeAssistant, entry: HeatSou
                 "lost_since": coordinator.grid.lost_since.isoformat() if coordinator.grid.lost_since else None,
                 "back_since": coordinator.grid.back_since.isoformat() if coordinator.grid.back_since else None,
             },
+            "heat_pump_error": _watch(coordinator.heat_pump_error),
+            "backup_heater": _watch(coordinator.backup_heater),
             "actions": list(coordinator.actions),
         },
         "plan": {
@@ -58,4 +60,12 @@ async def async_get_config_entry_diagnostics(hass: HomeAssistant, entry: HeatSou
             "reasons": dict(Counter(s.reason for s in data.steps)),
             "first_rows": [plan_row(s) for s in data.steps[:8]],
         },
+    }
+
+
+def _watch(watch) -> dict[str, Any]:
+    return {
+        "active": watch.active,
+        "since": watch.lost_since.isoformat() if watch.lost_since else None,
+        "clear_since": watch.back_since.isoformat() if watch.back_since else None,
     }

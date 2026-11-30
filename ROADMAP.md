@@ -8,9 +8,9 @@ Each step is a snapshot release tested on a real installation before the next.
 | 2 | **How much cheaper:** a sensor that says which source is cheaper to run now and by how much, e.g. *gas 50 % cheaper than the heat pump*, or on a sunny day *heat pump 100 % cheaper* (runs on surplus, essentially free); the same per plan row for the chart | 0.2.0 |
 | 3 | **Acting:** an opt-in switch (off by default) that sets the heat source switch from the plan; a mode select (`auto` / force heat pump / force gas boiler); a manual flip holds for a while; respect the controller's own failover | 0.3.0 |
 | 4 | **Grid-loss failover:** grid lost longer than 5 min → gas, whatever the battery; back to the heat pump after 30 min of stable grid if it is the cheaper source (both delays configurable). Also: a simpler decision, the heat pump while the sun shines and otherwise the cheaper source, with no solar forecast and no battery model, and a slider to prefer the heat pump | 0.4.0 |
-| 5 | **Heat pump health:** heat pump in error for a while → gas, back only after the error has been clear for a while (like the grid-loss failover); backup heater on → COP 1; no switching during defrost | 0.5.0, next |
-| 6 | **Hot-water boost:** gas makes hot water fast when the tank is low and in use, then hands back. Waits for the DHW 3-way valve; built and tested with simulated entities, off until then | 0.6.0 |
-| 7 | **Learn the COP** from the heat pump's own history (heat out, electricity in, outdoor temperature). A measured COP sensor already fits the curve's level (0.2.0); this would learn its shape | 0.7.0 |
+| 5 | **Heat pump health:** heat pump in error for a while → gas, back only after the error has been clear for a while (like the grid-loss failover); backup heater for a while → gas for a while; no switching during defrost | 0.5.0-snapshot.1 |
+| 6 | **Learn the COP** from the heat pump's own history (heat out, electricity in, outdoor temperature). A measured COP sensor already fits the curve's level (0.2.0); this would learn its shape | 0.6.0 |
+| 7 | **Hot-water boost:** gas makes hot water fast when the tank is low and in use, then hands back. Needs a valve that lets the controller send hot water demand to the gas boiler, which is not installed yet | later |
 | 8 | **Pre-heating:** move heating to cheap hours within comfort limits | idea |
 | – | **Heat pump only above a temperature** (capacity bivalence point): below it, gas whatever the cost, for when the heat pump cannot keep the house warm. Wait for a cold week to see whether it is needed | idea |
 

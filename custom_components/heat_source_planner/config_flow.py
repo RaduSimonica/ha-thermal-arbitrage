@@ -21,9 +21,13 @@ from homeassistant.helpers.selector import (
 )
 
 from .const import (
+    CONF_BACKUP_HEATER_ENTITIES,
+    CONF_BACKUP_HEATER_GAS_MIN,
+    CONF_BACKUP_HEATER_MIN,
     CONF_BUY_ENTITY,
     CONF_COP_HEATING,
     CONF_COP_HEATING_ENTITY,
+    CONF_DEFROST_ENTITY,
     CONF_EFFICIENCY_HEATING,
     CONF_FAILOVER_ENTITY,
     CONF_GAS_PRICE,
@@ -34,6 +38,9 @@ from .const import (
     CONF_GRID_OVERRIDES,
     CONF_GRID_STATE_ENTITY,
     CONF_HOLD_HOURS,
+    CONF_HP_ERROR_ENTITIES,
+    CONF_HP_ERROR_MIN,
+    CONF_HP_OK_MIN,
     CONF_MARGIN_ABS,
     CONF_MARGIN_PCT,
     CONF_MIN_RUN_GAS,
@@ -117,6 +124,13 @@ def sensors_schema() -> dict:
         vol.Optional(CONF_WEATHER_ENTITY): EntitySelector(EntitySelectorConfig(domain="weather")),
         vol.Optional(CONF_COP_HEATING_ENTITY): _NUMERIC,
         vol.Optional(CONF_SOLAR_POWER_ENTITY): _NUMERIC,
+        vol.Optional(CONF_HP_ERROR_ENTITIES): EntitySelector(
+            EntitySelectorConfig(domain=["sensor", "binary_sensor"], multiple=True)
+        ),
+        vol.Optional(CONF_BACKUP_HEATER_ENTITIES): EntitySelector(
+            EntitySelectorConfig(domain=["binary_sensor", "input_boolean"], multiple=True)
+        ),
+        vol.Optional(CONF_DEFROST_ENTITY): EntitySelector(EntitySelectorConfig(domain=["binary_sensor", "input_boolean"])),
     }
 
 
@@ -131,6 +145,10 @@ def behaviour_schema() -> dict:
         vol.Required(CONF_GRID_LOST_MIN): _num(0, 240, 1, "min"),
         vol.Required(CONF_GRID_BACK_MIN): _num(0, 720, 1, "min"),
         vol.Optional(CONF_GRID_OVERRIDES): BooleanSelector(),
+        vol.Required(CONF_HP_ERROR_MIN): _num(0, 240, 1, "min"),
+        vol.Required(CONF_HP_OK_MIN): _num(0, 720, 1, "min"),
+        vol.Required(CONF_BACKUP_HEATER_MIN): _num(0, 240, 1, "min"),
+        vol.Required(CONF_BACKUP_HEATER_GAS_MIN): _num(0, 1440, 1, "min"),
     }
 
 
