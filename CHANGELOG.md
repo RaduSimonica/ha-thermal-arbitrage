@@ -2,6 +2,11 @@
 
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.5.0-snapshot.3] - 2026-12-01
+
+### Changed
+- *Solar start* and *Solar stop* go up to 5 kW (was 20 kW), so the slider is easier to set.
+
 ## [0.5.0-snapshot.2] - 2026-12-01
 
 ### Added
