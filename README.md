@@ -4,7 +4,8 @@ Heat with the heat pump or with the gas boiler: the heat pump while the sun shin
 
 - **Honest cost of heat:** heat pump = electricity price / COP (your heat pump's measured COP, or a curve against the outdoor temperature), gas boiler = gas price / efficiency. For space heating; hot water is not compared.
 - **Any electricity price:** a price series (for example [OPCOM PZU](https://github.com/RaduSimonica/ha-opcom-pzu)'s *Upcoming prices*, 15-minute intervals) or two sensors with the current buy and sell price (a fixed tariff).
-- **A greedy sun rule:** while the panels make at least 2 kW (settable; it ends below 75 % of that, so a cloud does not flip it), the heat pump runs, even if gas is cheaper. Measured now, no solar forecast, no battery model.
+- **A greedy sun rule:** from 2 kW of solar until it falls below 1.5 kW (*Solar start* and *Solar stop*, sliders you change on the fly; the gap keeps a cloud from flipping it), the heat pump runs, even if gas is cheaper. Measured now, no solar forecast.
+- **The battery comes first:** with a battery sensor set, the heat pump does not start below *Battery start* (50 %) and, while it runs, goes to gas below *Battery stop* (30 %), whatever the sun or the price.
 - **Burn less gas for a little money:** `number.heat_source_planner_prefer_heat_pump_up_to` (0 % by default) lets the heat pump run while it costs at most that much more than gas. Change it on the fly from a dashboard.
 - **A plan you can chart:** one row per interval for the rest of today and tomorrow, from the prices and the hourly weather forecast. It keeps minimum run times and a margin, so it does not flap.
 
@@ -15,7 +16,7 @@ Heat with the heat pump or with the gas boiler: the heat pump while the sun shin
 - **The COP comes from a curve you set**, outdoor temperature against COP, fitted to a measured COP if you give one. The defaults are typical for a low-temperature floor heating system. With a measured COP sensor the curve only gives the shape (how the COP changes with the temperature); learning the shape from history is on the roadmap.
 - **A measured COP sensor should always have a value.** A live COP that exists only while the heat pump runs, and jumps at start and stop, is a poor input: the planner needs a COP most when the heat pump is off. A daily COP (today's heat out / electricity in) works well. Readings outside 0.5 to 15 are ignored.
 - **The gas price and the efficiency must be on the same basis.** Romanian invoices bill the gross calorific value (PCS); on that basis a condensing boiler reaches about 90 to 97 % (figures above 100 % are on the net basis).
-- **The sun rule is greedy on purpose: it trades a little money for less gas.** It does not know where the sun would otherwise go. If it would be exported (sell 0.8, COP 3), the heat pump is about 20 % cheaper than gas; if it would charge the battery for the evening (buy 1.31), it costs about 30 % more for those hours; in the cold (COP 2.2) more. Raise *There is sun from* to run on the sun less often.
+- **The sun rule is greedy on purpose: it trades a little money for less gas.** It does not know where the sun would otherwise go. If it would be exported (sell 0.8, COP 3), the heat pump is about 20 % cheaper than gas; if it would charge the battery for the evening (buy 1.31), it costs about 30 % more for those hours; in the cold (COP 2.2) more. Raise *Solar start* to run on the sun less often.
 - **The sun is measured now, never forecast.** The plan for the coming hours assumes no sun: it shows what happens on grid power, and the sun switches to the heat pump when it is really there. (Solar forecasts were too far off: on 29 Nov 2026 the panels made twice the forecast, and the next day's forecast changed by a third within hours.)
 - **The costs and *Cheaper by* are at the buy price.** While the heat pump runs on the sun they can still say gas is cheaper; the *reason* `sun` says why it runs.
 - **Without a weather entity** the plan uses the outdoor temperature of now for every hour; without any temperature it uses the measured COP for every hour. With neither a temperature nor a measured COP the heat pump's cost is unknown: the gas costs still show, *Recommended source* lists what is `missing`, and a repair issue says what to set.
@@ -46,24 +47,26 @@ HACS → Custom repositories → add this repository as *Integration* → instal
 | Outdoor temperature, weather entity | the COP from the curve; the hourly forecast for the coming hours |
 | Measured COP (best one that always has a value, e.g. today's COP) | sets the COP now and scales the curve to it |
 | Solar power | what the panels make now (all of them): is there sun? |
+| Battery charge | the house battery in %: too low means no heat pump |
 | Heat pump error sensors (one or more) | e.g. ESPAltherma's indoor and outdoor error codes: a problem (on, a number other than 0, a text other than *Normal*/*OK*/*Online*) that lasts means gas |
 | Backup heater sensors (one or more) | e.g. ESPAltherma's backup heater steps: a backup heater that keeps running means gas for a while |
 | Defrost sensor | no switching for the plan while the heat pump defrosts |
 
-Everything can be changed later under *Configure*, which also has **Behaviour**: minimum run times (30 min heat pump, 15 min gas), the margin (leave gas for the heat pump by price only when it is cheaper by at least 10 % **and** 0.02 per kWh of heat), the sun rule (sun from 2 kW), how long to wait after a manual change (2 h), and the grid-loss failover: gas after 5 min without the grid, back to the plan after 30 min of stable grid, whether a lost grid beats a manual change and a forced heat pump (on), and the heat pump's health: gas after 5 min of an error, back after 30 min without one; gas after 10 min of backup heater, for at least 120 min.
+Everything can be changed later under *Configure*, which also has **Behaviour**: minimum run times (30 min heat pump, 15 min gas), the margin (leave gas for the heat pump by price only when it is cheaper by at least 10 % **and** 0.02 per kWh of heat), how long to wait after a manual change (2 h), and the grid-loss failover: gas after 5 min without the grid, back to the plan after 30 min of stable grid, whether a lost grid beats a manual change and a forced heat pump (on), and the heat pump's health: gas after 5 min of an error, back after 30 min without one; gas after 10 min of backup heater, for at least 120 min.
 
 ## How it decides
 
-For each interval the cost of a kWh of heat is worked out for both sources at the **buy** price. Then:
+For each interval the cost of a kWh of heat is worked out for both sources at the **buy** price. Then, the first that applies:
 
-1. **Sun:** while the solar power is at least 2 kW (until it falls below 1.5 kW), the heat pump.
-2. **Otherwise the cheaper source:** gas, or the heat pump in cheap hours on a dynamic tariff. With *Prefer heat pump up to* at, say, 15 %, the heat pump counts as cheaper while it costs at most 15 % more than gas (reason `preferred`): at a buy price of 1.31 that is a COP of about 3.4 or better.
+1. **Battery low:** below *Battery start* (50 %) the heat pump does not start; once it runs, below *Battery stop* (30 %) it goes to gas at once, also before its minimum run time (reason `battery_low`).
+2. **Sun:** from *Solar start* (2 kW) until the solar power falls below *Solar stop* (1.5 kW), the heat pump.
+3. **Otherwise the cheaper source:** gas, or the heat pump in cheap hours on a dynamic tariff. With *Prefer heat pump up to* at, say, 15 %, the heat pump counts as cheaper while it costs at most 15 % more than gas (reason `preferred`): at a buy price of 1.31 that is a COP of about 3.4 or better.
 
-- **Now** uses what is happening now: the measured COP (or the curve at the live outdoor temperature) and the solar power.
-- **The future** uses the prices and the curve at the hourly temperature (scaled to the measured COP), with no sun.
+- **Now** uses what is happening now: the measured COP (or the curve at the live outdoor temperature), the solar power and the battery.
+- **The future** uses the prices and the curve at the hourly temperature (scaled to the measured COP), with no sun and no battery limit.
 - The plan starts from the source that runs now (from the switch) and keeps it until the other wins and the current one has run its minimum time. Going to the heat pump by price also needs it to be cheaper by the margin; gas comes back as soon as it is cheaper. The band between keeps it from flapping.
 
-The plan is redone every 15 minutes and whenever the prices, the gas price or the switch change.
+The plan is redone every 15 minutes, whenever the prices, the gas price or the switch change, and as soon as the solar power or the battery crosses one of its levels.
 
 ## Acting
 
@@ -84,9 +87,11 @@ The integration sets the heat source switch only while **`switch.heat_source_pla
 
 | Entity | What it shows |
 |---|---|
-| `sensor.heat_source_planner_recommended_source` | `heat_pump` or `gas_boiler`, with `reason` (`cheaper`, `sun`, `preferred`, `margin`, `min_run_time`, `no_data`), `sun` (the sun shines enough now), what runs now and since when, and `missing` (`electricity_price`, `cop`) when there is no recommendation |
+| `sensor.heat_source_planner_recommended_source` | `heat_pump` or `gas_boiler`, with `reason` (`battery_low`, `cheaper`, `sun`, `preferred`, `margin`, `min_run_time`, `no_data`), `sun` (the sun shines enough now), `battery_low`, what runs now and since when, and `missing` (`electricity_price`, `cop`) when there is no recommendation |
 | `sensor.heat_source_planner_cheaper_by` | how much cheaper the cheaper source is now, in % of the dearer one (100 % = free), at the buy price, with attribute `source`: *gas 31 % cheaper* |
 | `number.heat_source_planner_prefer_heat_pump_up_to` | the heat pump counts as cheaper while it costs at most this % more than gas (0-100, survives restarts) |
+| `number.heat_source_planner_solar_start`, `..._solar_stop` | the heat pump runs on sun from this solar power (2 kW) until it falls below the stop (1.5 kW) |
+| `number.heat_source_planner_battery_start`, `..._battery_stop` | the heat pump does not start below this battery level (50 %); a running one goes to gas below the stop (30 %) |
 | `binary_sensor.heat_source_planner_heat_pump_preferred` | on when the heat pump is recommended |
 | `sensor.heat_source_planner_heat_pump_heat_cost`, `..._gas_boiler_heat_cost` | cost of a kWh of heat now |
 | `sensor.heat_source_planner_electricity_price` | the buy price now |
@@ -111,6 +116,7 @@ Each plan row:
   cheaper: gas_boiler       # at the buy price: the sun is why it is the heat pump
   cheaper_by: 5.0           # % of the dearer source
   sun: true                 # measured: only in the row of now
+  battery_low: false        # measured: only in the row of now
 ```
 
 ## Tile

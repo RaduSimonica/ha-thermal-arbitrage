@@ -24,6 +24,7 @@ from .const import (
     CONF_BACKUP_HEATER_ENTITIES,
     CONF_BACKUP_HEATER_GAS_MIN,
     CONF_BACKUP_HEATER_MIN,
+    CONF_BATTERY_ENTITY,
     CONF_BUY_ENTITY,
     CONF_COP_HEATING,
     CONF_COP_HEATING_ENTITY,
@@ -50,7 +51,6 @@ from .const import (
     CONF_PRICE_SOURCE,
     CONF_SELL_ENTITY,
     CONF_SOLAR_POWER_ENTITY,
-    CONF_SUN_KW,
     CONF_SWITCH,
     CONF_SWITCH_ON,
     CONF_WEATHER_ENTITY,
@@ -124,6 +124,7 @@ def sensors_schema() -> dict:
         vol.Optional(CONF_WEATHER_ENTITY): EntitySelector(EntitySelectorConfig(domain="weather")),
         vol.Optional(CONF_COP_HEATING_ENTITY): _NUMERIC,
         vol.Optional(CONF_SOLAR_POWER_ENTITY): _NUMERIC,
+        vol.Optional(CONF_BATTERY_ENTITY): _NUMERIC,
         vol.Optional(CONF_HP_ERROR_ENTITIES): EntitySelector(
             EntitySelectorConfig(domain=["sensor", "binary_sensor"], multiple=True)
         ),
@@ -140,7 +141,6 @@ def behaviour_schema() -> dict:
         vol.Required(CONF_MIN_RUN_GAS): _num(0, 720, 1, "min"),
         vol.Required(CONF_MARGIN_PCT): _num(0, 100, 0.5, "%"),
         vol.Required(CONF_MARGIN_ABS): _num(0, 10, "any"),
-        vol.Required(CONF_SUN_KW): _num(0, 100, 0.1, "kW"),
         vol.Required(CONF_HOLD_HOURS): _num(0, 48, 0.25, "h"),
         vol.Required(CONF_GRID_LOST_MIN): _num(0, 240, 1, "min"),
         vol.Required(CONF_GRID_BACK_MIN): _num(0, 720, 1, "min"),

@@ -117,7 +117,7 @@ async def test_options_pages_save_only_at_the_end(hass, sensors_entry):
     result = await hass.config_entries.options.async_configure(
         flow["flow_id"],
         {"min_run_heat_pump_min": 45, "min_run_gas_boiler_min": 20, "margin_pct": 5, "margin_abs": 0.01,
-         "sun_min_kw": 2.5, "manual_hold_hours": 3, "grid_lost_minutes": 5, "grid_back_minutes": 30,
+         "manual_hold_hours": 3, "grid_lost_minutes": 5, "grid_back_minutes": 30,
          "grid_overrides": False, "heat_pump_error_minutes": 5, "heat_pump_ok_minutes": 45,
          "backup_heater_minutes": 10, "backup_heater_gas_minutes": 120},
     )
@@ -128,7 +128,6 @@ async def test_options_pages_save_only_at_the_end(hass, sensors_entry):
     assert OUTDOOR not in opts.values()  # emptied on the sensors page: cleared
     assert opts["min_run_heat_pump_min"] == 45
     assert opts["manual_hold_hours"] == 3
-    assert opts["sun_min_kw"] == 2.5
     assert opts["heat_pump_error_entities"] == ["sensor.iu_error", "sensor.ou_error"]
     assert opts["heat_pump_ok_minutes"] == 45
     assert "house_power_entity" not in opts and "grid_power_entity" not in opts  # settings that no longer exist

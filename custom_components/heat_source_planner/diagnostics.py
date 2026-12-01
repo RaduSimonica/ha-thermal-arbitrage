@@ -42,7 +42,7 @@ async def async_get_config_entry_diagnostics(hass: HomeAssistant, entry: HeatSou
         "control": {
             "enabled": coordinator.control_enabled,
             "mode": coordinator.mode,
-            "prefer_heat_pump_pct": coordinator.prefer_pct,
+            "numbers": dict(coordinator.numbers),
             "state": coordinator.decision.state,
             "hold_until": coordinator.hold_until.isoformat() if coordinator.hold_until else None,
             "grid": {

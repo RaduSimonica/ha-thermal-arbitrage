@@ -2,6 +2,16 @@
 
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.5.0-snapshot.2] - 2026-12-01
+
+### Added
+- **The battery comes first:** with a *Battery charge* sensor set (*Configure → Sensors*), the heat pump does not start below `number.heat_source_planner_battery_start` (50 %) and, while it runs, goes to gas below `number.heat_source_planner_battery_stop` (30 %), at once, also before its minimum run time. It beats the sun, the price and the preference (a forced mode, a manual change, a defrost and the safety rules still come first). Reason `battery_low`; *Recommended source* and the plan rows get `battery_low`.
+- The solar power and the battery are followed as they change: the integration decides again as soon as one crosses a level, not at the next quarter hour.
+
+### Changed (breaking)
+- **The sun's start and stop levels are number entities:** `number.heat_source_planner_solar_start` (2 kW) and `number.heat_source_planner_solar_stop` (1.5 kW, was 75 % of the start), changed on the fly from a dashboard. *There is sun from* leaves the *Behaviour* page; its value becomes the first *Solar start* (and 75 % of it the first *Solar stop*).
+- The diagnostics list all number values under `numbers` (was `prefer_heat_pump_pct`).
+
 ## [0.5.0-snapshot.1] - 2026-11-30
 
 ### Added

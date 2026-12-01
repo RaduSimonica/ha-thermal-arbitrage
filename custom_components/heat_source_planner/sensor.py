@@ -117,6 +117,7 @@ class RecommendedSourceSensor(HeatSourceEntity, SensorEntity):
             "running_now": d.current,
             "running_since": _local(d.since) if d.since else None,
             "sun": d.sun,
+            "battery_low": d.battery_low,
             "missing": d.missing,
         }
 
@@ -224,6 +225,7 @@ def plan_row(step: Step) -> dict[str, Any]:
         "cheaper": c.cheaper if c else None,
         "cheaper_by": _round(c.cheaper_by, 1) if c else None,
         "sun": iv.sun,
+        "battery_low": iv.battery_low,
     }
 
 
