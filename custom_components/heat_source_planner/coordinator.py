@@ -26,6 +26,7 @@ from .const import (
     CONF_BACKUP_HEATER_ENTITIES,
     CONF_BACKUP_HEATER_GAS_MIN,
     CONF_BACKUP_HEATER_MIN,
+    CONF_BATTERY_ENTITY,
     CONF_BUY_ENTITY,
     CONF_COP_HEATING_ENTITY,
     CONF_DEFROST_ENTITY,
@@ -45,7 +46,6 @@ from .const import (
     CONF_PRICE_SOURCE,
     CONF_SELL_ENTITY,
     CONF_SOLAR_POWER_ENTITY,
-    CONF_SUN_KW,
     CONF_SWITCH,
     CONF_SWITCH_ON,
     CONF_WEATHER_ENTITY,
@@ -53,14 +53,21 @@ from .const import (
     GAS_BOILER,
     HEAT_PUMP,
     ISSUE_NO_COP_INPUT,
+    LEGACY_SUN_KW,
     MISSING_COP,
     MISSING_PRICE,
+    NUM_BATTERY_START,
+    NUM_BATTERY_STOP,
+    NUM_PREFER,
+    NUM_SUN_START,
+    NUM_SUN_STOP,
+    NUMBER_DEFAULTS,
     SOURCE_SENSORS,
 )
 from .control import MODE_AUTO, STATE_FOLLOWING, STATE_OFF, Decision, Watch, any_fault, decide
 from .cop import CopModel, usable
 from .forecast import POWER_UNITS, parse_hourly, temperature_at
-from .planner import REASON_NO_DATA, Interval, Settings, Step, next_change, plan, sunny
+from .planner import REASON_NO_DATA, Interval, Settings, Step, battery_low, next_change, plan, sunny
 from .prices import PricePoint, currency_of, local_day_bounds, parse_prices
 
 _LOGGER = logging.getLogger(__name__)
@@ -79,6 +86,7 @@ class PlanData:
     unit: str | None = None  # e.g. "RON/kWh"
     gas_price: float | None = None
     sun: bool = False  # the sun shines enough now
+    battery_low: bool = False  # the battery is too low for the heat pump now
     settings: Settings | None = None
     inputs: dict[str, Any] = field(default_factory=dict)  # what the decision used, for diagnostics
     missing: list[str] = field(default_factory=list)  # why the heat pump's cost is unknown now
@@ -110,12 +118,16 @@ class HeatSourceCoordinator(DataUpdateCoordinator[PlanData]):
         self.buy_entity: str | None = entry.data.get(CONF_BUY_ENTITY)
         self.sell_entity: str | None = entry.data.get(CONF_SELL_ENTITY)
         self.weather_hourly: dict[int, float] = {}
-        self._sunny = False  # the sun shone at the last decision (it ends only below 75 % of the threshold)
+        self._sunny = False  # the sun shone at the last decision (it ends only below the stop level)
         self._warned: set[str] = set()
         # Acting (the Control switch and the Mode select restore these when they are added)
         self.control_enabled = False
         self.mode = MODE_AUTO
-        self.prefer_pct = 0.0  # the heat pump counts as cheaper up to this % dearer (a number entity restores it)
+        # Values of the number entities (they restore them when they are added)
+        self.numbers: dict[str, float] = dict(NUMBER_DEFAULTS)
+        if (legacy := entry.options.get(LEGACY_SUN_KW)) not in (None, ""):  # the option before 0.5
+            self.numbers[NUM_SUN_START] = float(legacy)
+            self.numbers[NUM_SUN_STOP] = round(float(legacy) * 0.75, 2)
         self.hold_until: datetime | None = None
         self.decision = Decision(STATE_OFF)
         self.actions: deque[dict[str, Any]] = deque(maxlen=20)
@@ -165,6 +177,11 @@ class HeatSourceCoordinator(DataUpdateCoordinator[PlanData]):
             self.config_entry.async_on_unload(
                 async_track_state_change_event(self.hass, watched, self._changed)
             )
+        levels = [e for e in (self._opt(CONF_SOLAR_POWER_ENTITY), self._opt(CONF_BATTERY_ENTITY)) if e]
+        if levels:
+            self.config_entry.async_on_unload(
+                async_track_state_change_event(self.hass, levels, self._level_changed)
+            )
         self.config_entry.async_on_unload(
             async_track_utc_time_change(self.hass, self._tick, minute=(0, 15, 30, 45), second=2)
         )
@@ -181,6 +198,15 @@ class HeatSourceCoordinator(DataUpdateCoordinator[PlanData]):
         if event.data["entity_id"] == self._opt(CONF_SWITCH):
             self._note_manual_flip(event)
         self.hass.async_create_task(self.async_refresh())
+
+    @callback
+    def _level_changed(self, _event: Event[EventStateChangedData]) -> None:
+        """Solar power and the battery change often: decide again only when a start or stop level is crossed."""
+        if self.data is None:
+            return
+        _, sun, _, low = self._levels()
+        if (sun, low) != (self.data.sun, self.data.battery_low):
+            self.hass.async_create_task(self.async_refresh())
 
     # -- acting ---------------------------------------------------------------------
 
@@ -221,8 +247,12 @@ class HeatSourceCoordinator(DataUpdateCoordinator[PlanData]):
         self.hold_until = None  # a fresh start
         await self.async_act()
 
-    async def async_set_prefer(self, pct: float) -> None:
-        self.prefer_pct = min(max(float(pct), 0.0), 100.0)
+    @property
+    def prefer_pct(self) -> float:
+        return self.numbers[NUM_PREFER]
+
+    async def async_set_number(self, key: str, value: float) -> None:
+        self.numbers[key] = float(value)
         await self.async_refresh()
 
     async def async_set_mode(self, mode: str) -> None:
@@ -403,6 +433,16 @@ class HeatSourceCoordinator(DataUpdateCoordinator[PlanData]):
             return None
         return value * factor
 
+    def _levels(self) -> tuple[float | None, bool, float | None, bool]:
+        """Solar power (kW) and whether the sun shines enough; battery charge (%) and whether it is too low."""
+        n = self.numbers
+        solar_kw = self._power_kw(self._opt(CONF_SOLAR_POWER_ENTITY))
+        sun = sunny(solar_kw, self._sunny, n[NUM_SUN_START], n[NUM_SUN_STOP])
+        battery = self._number(self._opt(CONF_BATTERY_ENTITY))
+        soc = battery[0] if battery else None
+        low = battery_low(soc, self._current_source()[0] == HEAT_PUMP, n[NUM_BATTERY_START], n[NUM_BATTERY_STOP])
+        return solar_kw, sun, soc, low
+
     def _cop_reading(self, key: str) -> float | None:
         reading = self._number(self._opt(key))
         return usable(reading[0]) if reading else None
@@ -450,9 +490,9 @@ class HeatSourceCoordinator(DataUpdateCoordinator[PlanData]):
         cfg = replace(settings.planner_settings(self.options, gas), prefer_heat_pump_pct=self.prefer_pct)
         current, since = self._current_source()
 
-        # Sun is measured now, never forecast: the plan's future intervals have none.
-        solar_kw = self._power_kw(self._opt(CONF_SOLAR_POWER_ENTITY))
-        sun = self._sunny = sunny(solar_kw, self._sunny, float(settings.get(self.options, CONF_SUN_KW)))
+        # Sun and battery are measured now, never forecast: the plan's future intervals have neither.
+        solar_kw, sun, soc, low = self._levels()
+        self._sunny = sun
         outdoor = self._number(self._opt(CONF_OUTDOOR_ENTITY))
         outdoor_now = outdoor[0] if outdoor else None
         temp_now = outdoor_now if outdoor_now is not None else temperature_at(self.weather_hourly, now)
@@ -464,7 +504,7 @@ class HeatSourceCoordinator(DataUpdateCoordinator[PlanData]):
             if i == 0:
                 intervals.append(Interval(
                     p.start, p.end, p.buy, p.sell, temp_now, sun,
-                    cop.measured if cop.measured is not None else cop.at(temp_now),
+                    cop.measured if cop.measured is not None else cop.at(temp_now), low,
                 ))
             else:
                 temp = temperature_at(self.weather_hourly, p.start)
@@ -488,11 +528,14 @@ class HeatSourceCoordinator(DataUpdateCoordinator[PlanData]):
             unit=unit or (f"{self.hass.config.currency}/kWh" if self.hass.config.currency else None),
             gas_price=gas,
             sun=sun,
+            battery_low=low,
             settings=cfg,
             missing=missing,
             inputs={
                 "solar_kw": solar_kw,
                 "sun": sun,
+                "battery_pct": soc,
+                "battery_low": low,
                 "outdoor_temperature": outdoor_now,
                 "temperature_used_now": temp_now,
                 "cop_heating_measured": cop.measured,

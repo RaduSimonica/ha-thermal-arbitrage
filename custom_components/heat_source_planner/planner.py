@@ -5,9 +5,11 @@ The cost of one kWh of heat:
 * heat pump: buy price / COP (from the outdoor temperature, or measured);
 * gas boiler: gas price / boiler efficiency (on the same basis as the gas price).
 
-Two rules:
+Three rules, the first that applies wins:
 
-1. **Sun:** while the sun shines (solar power above a threshold, measured now) the heat pump runs,
+0. **Battery:** below a level (measured now) the heat pump does not start, and below a lower level it
+   stops: gas, whatever the sun, the price or the minimum run time.
+1. **Sun:** while the sun shines (solar power from a start level until it falls below a stop level, measured now) the heat pump runs,
    whatever the cost: greedy, to burn as little gas as possible. Sun is not forecast: future
    intervals have none.
 2. **Cheaper:** otherwise the cheaper source at the buy price (the heat pump in cheap hours on a
@@ -34,7 +36,10 @@ REASON_PREFERRED = "preferred"  # gas is cheaper, but the heat pump is within th
 REASON_MARGIN = "margin"  # the heat pump is cheaper, but not by enough to leave gas
 REASON_MIN_RUN = "min_run_time"  # the other source wins, but this one has not run long enough
 REASON_NO_DATA = "no_data"  # no buy price, or no COP (no temperature, no measured COP): keep what runs
-REASONS = (REASON_CHEAPER, REASON_SUN, REASON_PREFERRED, REASON_MARGIN, REASON_MIN_RUN, REASON_NO_DATA)
+REASON_BATTERY = "battery_low"  # the battery is too low for the heat pump: gas
+REASONS = (
+    REASON_CHEAPER, REASON_SUN, REASON_PREFERRED, REASON_MARGIN, REASON_MIN_RUN, REASON_NO_DATA, REASON_BATTERY,
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -58,6 +63,7 @@ class Interval:
     temperature: float | None  # outdoor °C
     sun: bool = False  # the sun shines enough (measured now; never in the future)
     cop: float | None = None  # when known (measured or fitted); otherwise from the curve and the temperature
+    battery_low: bool = False  # the battery is too low for the heat pump (measured now; never in the future)
 
 
 @dataclass(frozen=True, slots=True)
@@ -147,14 +153,22 @@ def beats(candidate: float, current: float, margin_pct: float, margin_abs: float
     return current <= 0 or gap >= current * margin_pct / 100
 
 
-SUN_STOP_RATIO = 0.75  # once on sun, it ends only below this part of the threshold (a cloud does not flap it)
+def sunny(solar_kw: float | None, was_sunny: bool, start_kw: float, stop_kw: float) -> bool:
+    """Whether the sun shines enough now: from the start level on, until it falls below the stop level.
 
-
-def sunny(solar_kw: float | None, was_sunny: bool, threshold_kw: float) -> bool:
-    """Whether the sun shines enough now: from the threshold on, and until it falls below 75 % of it."""
+    The gap between the two keeps a cloud from flipping it.
+    """
     if solar_kw is None:
         return False
-    return solar_kw >= threshold_kw * (SUN_STOP_RATIO if was_sunny else 1.0)
+    return solar_kw >= (min(stop_kw, start_kw) if was_sunny else start_kw)
+
+
+def battery_low(soc_pct: float | None, heat_pump_runs: bool, start_pct: float, stop_pct: float) -> bool:
+    """Whether the battery is too low for the heat pump: it does not start below ``start_pct`` and,
+    once it runs, stops below ``stop_pct``. An unknown level does not count."""
+    if soc_pct is None:
+        return False
+    return soc_pct < (min(stop_pct, start_pct) if heat_pump_runs else start_pct)
 
 
 def plan(
@@ -169,6 +183,11 @@ def plan(
     for interval in intervals:
         at = max(interval.start, now)
         c = costs(interval, settings)
+        if interval.battery_low:  # before everything else, also the minimum run time
+            if current != GAS_BOILER:
+                current, since = GAS_BOILER, at
+            steps.append(Step(interval, c, current, REASON_BATTERY))
+            continue
         wanted = _wanted(c, settings)
         sun = interval.sun
         if wanted is None and not sun:

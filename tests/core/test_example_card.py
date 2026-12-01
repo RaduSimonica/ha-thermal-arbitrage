@@ -8,7 +8,7 @@ import yaml
 CARD = Path(__file__).parents[2] / "examples" / "dashboards" / "heat-plan.yaml"
 ROW_FIELDS = {
     "start", "end", "source", "reason", "buy", "sell", "outdoor_temp", "cop",
-    "heat_pump_cost", "gas_boiler_cost", "sun", "cheaper", "cheaper_by",
+    "heat_pump_cost", "gas_boiler_cost", "sun", "battery_low", "cheaper", "cheaper_by",
 }
 
 

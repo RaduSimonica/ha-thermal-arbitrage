@@ -66,6 +66,7 @@
           "weather_entity": "Vremea (prognoză orară)",
           "cop_heating_entity": "COP măsurat",
           "solar_power_entity": "Puterea solară",
+          "battery_soc_entity": "Încărcarea bateriei",
           "heat_pump_error_entities": "Senzori de eroare ai pompei",
           "backup_heater_entities": "Senzori ai rezistenței de rezervă",
           "defrost_entity": "Senzor de dezghețare"
@@ -79,7 +80,8 @@
           "defrost_entity": "Pornit cât timp pompa se dezghează. Între timp integrarea nu comută după plan (o eroare a pompei sau rețeaua o fac în continuare).",
           "failover_entity": "Un senzor pornit cât timp controllerul de încălzire funcționează singur (de exemplu după ce a pierdut legătura cu Home Assistant, până predă controlul înapoi). Între timp integrarea nu atinge comutatorul sursei de căldură.",
           "cop_heating_entity": "Un senzor cu COP-ul pompei de căldură, ideal unul mereu disponibil (de ex. COP-ul de azi). Dă COP-ul de acum, iar curba e scalată după el pentru orele următoare.",
-          "solar_power_entity": "Cât produc panourile acum (toate). Cât timp e peste *Este soare de la* (Comportament) pompa funcționează, oricât ar costa. Măsurat acum: planul pentru orele următoare nu presupune soare."
+          "solar_power_entity": "Cât produc panourile acum (toate). De la *Pornire la solar* pompa funcționează, oricât ar costa, până când puterea solară scade sub *Oprire la solar* (entități număr pe care le poți schimba din dashboard). Măsurat acum: planul pentru orele următoare presupune că nu e soare.",
+          "battery_soc_entity": "Încărcarea bateriei casei, în %. Sub *Pornire la baterie* pompa nu pornește; dacă merge, sub *Oprire la baterie* trece pe gaz. Are prioritate față de soare și preț. Lasă gol ca să nu se țină cont de baterie."
         }
       }
     },
@@ -171,6 +173,7 @@
           "weather_entity": "Vremea (prognoză orară)",
           "cop_heating_entity": "COP măsurat",
           "solar_power_entity": "Puterea solară",
+          "battery_soc_entity": "Încărcarea bateriei",
           "heat_pump_error_entities": "Senzori de eroare ai pompei",
           "backup_heater_entities": "Senzori ai rezistenței de rezervă",
           "defrost_entity": "Senzor de dezghețare"
@@ -184,7 +187,8 @@
           "defrost_entity": "Pornit cât timp pompa se dezghează. Între timp integrarea nu comută după plan (o eroare a pompei sau rețeaua o fac în continuare).",
           "failover_entity": "Un senzor pornit cât timp controllerul de încălzire funcționează singur (de exemplu după ce a pierdut legătura cu Home Assistant, până predă controlul înapoi). Între timp integrarea nu atinge comutatorul sursei de căldură.",
           "cop_heating_entity": "Un senzor cu COP-ul pompei de căldură, ideal unul mereu disponibil (de ex. COP-ul de azi). Dă COP-ul de acum, iar curba e scalată după el pentru orele următoare.",
-          "solar_power_entity": "Cât produc panourile acum (toate). Cât timp e peste *Este soare de la* (Comportament) pompa funcționează, oricât ar costa. Măsurat acum: planul pentru orele următoare nu presupune soare."
+          "solar_power_entity": "Cât produc panourile acum (toate). De la *Pornire la solar* pompa funcționează, oricât ar costa, până când puterea solară scade sub *Oprire la solar* (entități număr pe care le poți schimba din dashboard). Măsurat acum: planul pentru orele următoare presupune că nu e soare.",
+          "battery_soc_entity": "Încărcarea bateriei casei, în %. Sub *Pornire la baterie* pompa nu pornește; dacă merge, sub *Oprire la baterie* trece pe gaz. Are prioritate față de soare și preț. Lasă gol ca să nu se țină cont de baterie."
         }
       },
       "behaviour": {
@@ -195,7 +199,6 @@
           "min_run_gas_boiler_min": "Timp minim de funcționare, centrală pe gaz",
           "margin_pct": "Pompa doar dacă e mai ieftină cu cel puțin",
           "margin_abs": "și cu cel puțin (pe kWh de căldură)",
-          "sun_min_kw": "Este soare de la",
           "manual_hold_hours": "După o schimbare manuală, așteaptă",
           "grid_lost_minutes": "Rețea lipsă timp de, apoi gaz",
           "grid_back_minutes": "Rețea stabilă timp de, apoi înapoi la plan",
@@ -206,7 +209,6 @@
           "backup_heater_gas_minutes": "Apoi gaz cel puțin"
         },
         "data_description": {
-          "sun_min_kw": "De la această putere solară pompa funcționează, chiar dacă gazul e mai ieftin, ca să se ardă cât mai puțin gaz; cam cât consumă pompa. Se oprește când puterea solară scade sub 75 % din aceasta, ca un nor să nu o comute.",
           "manual_hold_hours": "Când tu (sau altceva) comuți sursa de căldură cât timp *Control* e pornit, integrarea nu o atinge atâta timp, apoi urmează din nou planul. Alegerea unui mod oprește așteptarea. 0 = fără așteptare.",
           "grid_lost_minutes": "Întreruperile scurte nu contează. Funcționează doar cât timp *Control* e pornit și e setat un senzor de conexiune la rețea.",
           "grid_back_minutes": "Gazul rămâne până când rețeaua a revenit atâta timp fără întrerupere; apoi decide planul, deci pompa revine doar dacă e sursa mai ieftină.",
@@ -306,6 +308,18 @@
     "number": {
       "prefer_heat_pump": {
         "name": "Preferă pompa până la"
+      },
+      "sun_start": {
+        "name": "Pornire la solar"
+      },
+      "sun_stop": {
+        "name": "Oprire la solar"
+      },
+      "battery_start": {
+        "name": "Pornire la baterie"
+      },
+      "battery_stop": {
+        "name": "Oprire la baterie"
       }
     },
     "select": {

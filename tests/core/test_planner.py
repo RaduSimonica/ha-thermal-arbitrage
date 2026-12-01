@@ -7,6 +7,7 @@ import pytest
 from custom_components.heat_source_planner.const import GAS_BOILER, HEAT_PUMP
 from custom_components.heat_source_planner.cop import parse_curve
 from custom_components.heat_source_planner.planner import (
+    REASON_BATTERY,
     REASON_CHEAPER,
     REASON_MARGIN,
     REASON_MIN_RUN,
@@ -15,6 +16,7 @@ from custom_components.heat_source_planner.planner import (
     REASON_SUN,
     Interval,
     Settings,
+    battery_low,
     beats,
     costs,
     next_change,
@@ -39,9 +41,9 @@ def settings(**kw) -> Settings:
     return Settings(**(base | kw))
 
 
-def iv(i: int, buy=1.3138, sell=0.9, temp=5.0, sun=False, cop=None) -> Interval:
+def iv(i: int, buy=1.3138, sell=0.9, temp=5.0, sun=False, cop=None, low=False) -> Interval:
     start = T0 + timedelta(minutes=15 * i)
-    return Interval(start, start + timedelta(minutes=15), buy, sell, temp, sun, cop)
+    return Interval(start, start + timedelta(minutes=15), buy, sell, temp, sun, cop, low)
 
 
 def test_cost_of_heat_from_each_source():
@@ -154,10 +156,27 @@ def test_prefer_the_heat_pump_up_to_a_percentage_dearer():
     assert steps[0].costs.cheaper == GAS_BOILER
 
 
-def test_the_sun_starts_at_the_threshold_and_ends_below_three_quarters_of_it():
-    assert not sunny(1.9, False, 2.0) and sunny(2.0, False, 2.0)
-    assert sunny(1.6, True, 2.0) and not sunny(1.4, True, 2.0)
-    assert not sunny(None, True, 2.0)
+def test_the_sun_starts_at_the_start_level_and_ends_below_the_stop_level():
+    assert not sunny(1.9, False, 2.0, 1.5) and sunny(2.0, False, 2.0, 1.5)
+    assert sunny(1.5, True, 2.0, 1.5) and not sunny(1.4, True, 2.0, 1.5)
+    assert not sunny(None, True, 2.0, 1.5)
+    assert sunny(2.5, True, 2.0, 3.0) and not sunny(1.9, True, 2.0, 3.0)  # a stop above the start counts as the start
+
+
+def test_the_battery_blocks_a_start_below_one_level_and_stops_a_run_below_another():
+    assert battery_low(49, False, 50, 30) and not battery_low(50, False, 50, 30)
+    assert not battery_low(30, True, 50, 30) and battery_low(29, True, 50, 30)
+    assert not battery_low(None, True, 50, 30)  # an unknown level does not count
+    assert not battery_low(40, True, 30, 50) and battery_low(29, True, 30, 50)  # a stop above the start: the start
+
+
+def test_a_low_battery_beats_the_sun_the_price_and_the_minimum_run_time():
+    for current in (None, GAS_BOILER, HEAT_PUMP):
+        steps = plan([iv(0, buy=0.3, sun=True, low=True)], settings(), current, T0 - timedelta(minutes=1), T0)
+        assert steps[0].source == GAS_BOILER and steps[0].reason == REASON_BATTERY, current
+    # Measured now: the next intervals decide as usual (gas runs from now, so its minimum time counts).
+    steps = plan([iv(0, buy=0.3, low=True), iv(1, buy=0.3)], settings(), HEAT_PUMP, T0 - timedelta(minutes=1), T0)
+    assert [s.source for s in steps] == [GAS_BOILER, HEAT_PUMP]
 
 
 def test_the_sun_ignores_the_margin_but_not_the_minimum_run_time():

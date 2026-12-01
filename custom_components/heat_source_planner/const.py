@@ -29,6 +29,7 @@ CONF_SWITCH_ON = "switch_on_means"  # which source the switch's "on" selects
 CONF_OUTDOOR_ENTITY = "outdoor_temperature_entity"
 CONF_WEATHER_ENTITY = "weather_entity"
 CONF_SOLAR_POWER_ENTITY = "solar_power_entity"  # what the panels make now: is there sun?
+CONF_BATTERY_ENTITY = "battery_soc_entity"  # the house battery's charge (%): too low -> no heat pump
 CONF_GRID_STATE_ENTITY = "grid_state_entity"  # whether the grid is there
 CONF_GRID_CONNECTED_STATE = "grid_connected_state"  # the state that means "connected"
 CONF_FAILOVER_ENTITY = "failover_entity"  # the controller's failover is active: hands off
@@ -41,6 +42,7 @@ SENSOR_KEYS = (
     CONF_OUTDOOR_ENTITY,
     CONF_WEATHER_ENTITY,
     CONF_SOLAR_POWER_ENTITY,
+    CONF_BATTERY_ENTITY,
     CONF_COP_HEATING_ENTITY,
     CONF_FAILOVER_ENTITY,
     CONF_GRID_STATE_ENTITY,
@@ -49,11 +51,13 @@ SENSOR_KEYS = (
     CONF_DEFROST_ENTITY,
 )
 
-# Settings of earlier versions (surplus, solar forecast, battery, hot water): dropped when the options are saved
+# Settings of earlier versions (surplus, solar forecast, battery model, hot water, the sun threshold that is
+# now a number entity): dropped when the options are saved
+LEGACY_SUN_KW = "sun_min_kw"  # read once as the first value of the Solar start number
 OBSOLETE_KEYS = (
     "grid_power_entity", "grid_power_flip", "heat_pump_power_entity", "heat_pump_power_kw", "house_power_entity",
-    "battery_soc_entity", "battery_power_entity", "battery_capacity_kwh", "battery_reserve_pct",
-    "boiler_efficiency_dhw_pct", "cop_curve_dhw", "cop_dhw_entity",
+    "battery_power_entity", "battery_capacity_kwh", "battery_reserve_pct",
+    "boiler_efficiency_dhw_pct", "cop_curve_dhw", "cop_dhw_entity", LEGACY_SUN_KW,
 )
 
 # Entities of earlier versions: removed from the entity registry at start-up
@@ -77,7 +81,14 @@ CONF_HP_ERROR_MIN = "heat_pump_error_minutes"  # an error this long -> gas
 CONF_HP_OK_MIN = "heat_pump_ok_minutes"  # no error this long -> the plan decides again
 CONF_BACKUP_HEATER_MIN = "backup_heater_minutes"  # the backup heater this long -> gas
 CONF_BACKUP_HEATER_GAS_MIN = "backup_heater_gas_minutes"  # then gas this long before the heat pump may try again
-CONF_SUN_KW = "sun_min_kw"  # there is sun from this much solar power on
+
+# Number entities (changed on the fly, restored after a restart): their keys and first values
+NUM_PREFER = "prefer_heat_pump"  # the heat pump counts as cheaper up to this % dearer than gas
+NUM_SUN_START = "sun_start"  # kW of solar from which the heat pump runs on sun
+NUM_SUN_STOP = "sun_stop"  # kW of solar below which a run on sun ends
+NUM_BATTERY_START = "battery_start"  # % of battery below which the heat pump does not start
+NUM_BATTERY_STOP = "battery_stop"  # % of battery below which a running heat pump goes to gas
+NUMBER_DEFAULTS = {NUM_PREFER: 0.0, NUM_SUN_START: 2.0, NUM_SUN_STOP: 1.5, NUM_BATTERY_START: 50.0, NUM_BATTERY_STOP: 30.0}
 
 DEFAULT_COP_HEATING = "-15: 1.9, -10: 2.2, -5: 2.7, 0: 3.2, 5: 3.8, 10: 4.4, 15: 5.0"
 
@@ -86,7 +97,6 @@ DEFAULTS = {
     CONF_EFFICIENCY_HEATING: 95.0,
     CONF_COP_HEATING: DEFAULT_COP_HEATING,
     CONF_SWITCH_ON: HEAT_PUMP,
-    CONF_SUN_KW: 2.0,
     CONF_MIN_RUN_HEAT_PUMP: 30,
     CONF_MIN_RUN_GAS: 15,
     CONF_MARGIN_PCT: 10.0,
