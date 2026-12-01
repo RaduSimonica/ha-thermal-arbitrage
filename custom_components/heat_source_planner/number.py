@@ -28,8 +28,8 @@ class NumberSpec:
 
 NUMBERS = (
     NumberSpec(NUM_PREFER, 100, 1, PERCENTAGE, "mdi:heat-pump-outline"),
-    NumberSpec(NUM_SUN_START, 20, 0.1, UnitOfPower.KILO_WATT, "mdi:solar-power"),
-    NumberSpec(NUM_SUN_STOP, 20, 0.1, UnitOfPower.KILO_WATT, "mdi:solar-power-variant-outline"),
+    NumberSpec(NUM_SUN_START, 5, 0.1, UnitOfPower.KILO_WATT, "mdi:solar-power"),
+    NumberSpec(NUM_SUN_STOP, 5, 0.1, UnitOfPower.KILO_WATT, "mdi:solar-power-variant-outline"),
     NumberSpec(NUM_BATTERY_START, 100, 1, PERCENTAGE, "mdi:battery-arrow-up"),
     NumberSpec(NUM_BATTERY_STOP, 100, 1, PERCENTAGE, "mdi:battery-arrow-down"),
 )
