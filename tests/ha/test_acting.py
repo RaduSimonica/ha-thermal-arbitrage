@@ -6,7 +6,11 @@ import pytest
 from homeassistant.core import Context, HomeAssistant, State
 from homeassistant.setup import async_setup_component
 from homeassistant.util import dt as dt_util
-from pytest_homeassistant_custom_component.common import async_fire_time_changed, mock_restore_cache
+from pytest_homeassistant_custom_component.common import (
+    async_fire_time_changed,
+    mock_restore_cache,
+    mock_restore_cache_with_extra_data,
+)
 
 from .conftest import NOW, set_outdoor, set_prices, setup, with_options
 
@@ -151,3 +155,79 @@ async def test_a_late_confirmation_without_our_context_is_still_ours(hass, actin
     hass.states.async_set(SOURCE, "off", context=Context())
     await hass.async_block_till_done()
     assert coordinator.hold_until is None  # ... but a change to what we just asked for is ours
+
+
+async def _at(hass, freezer, after: timedelta) -> None:
+    freezer.move_to(dt_util.parse_datetime(NOW) + after)
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+
+
+async def test_the_plan_returns_as_soon_as_a_hold_ends(hass, acting, freezer):
+    await _service(hass, "switch", "turn_on", CONTROL)
+    await _service(hass, "input_boolean", "turn_off", SOURCE)  # held until 14:00:30
+    await _at(hass, freezer, timedelta(hours=2, seconds=-20))  # the 14:00:02 tick: still held
+    assert hass.states.get(SOURCE).state == "off"
+    await _at(hass, freezer, timedelta(hours=2, seconds=2))  # no tick until 14:15
+    assert hass.states.get(SOURCE).state == "on"
+
+
+async def test_the_plan_returns_as_soon_as_the_minimum_run_time_ends(hass, acting, freezer):
+    await _service(hass, "switch", "turn_on", CONTROL)
+    await _service(hass, "input_boolean", "turn_off", SOURCE)
+    await _service(hass, "select", "select_option", MODE, option="auto")  # gas must run until 12:15:30
+    await _at(hass, freezer, timedelta(minutes=14, seconds=40))  # the 12:15:02 tick: not yet
+    assert hass.states.get(SOURCE).state == "off"
+    await _at(hass, freezer, timedelta(minutes=15, seconds=2))
+    assert hass.states.get(SOURCE).state == "on"
+
+
+async def _restart(hass, sensors_entry, freezer, kept: dict) -> None:
+    """Gas selected; the switch comes back at NOW (a restart), the plan prefers the heat pump."""
+    mock_restore_cache_with_extra_data(hass, [(State(CONTROL, "on"), kept)])
+    freezer.move_to(NOW)
+    assert await async_setup_component(hass, "input_boolean", {"input_boolean": {"heat_source": {"initial": False}}})
+    set_prices(hass, 0.6, 0.59)
+    set_outdoor(hass, 5)
+    with_options(hass, sensors_entry, heat_source_switch=SOURCE)
+    await setup(hass, sensors_entry)
+
+
+async def test_a_manual_hold_survives_a_restart(hass, sensors_entry, freezer):
+    until = dt_util.parse_datetime(NOW) + timedelta(hours=1)
+    await _restart(hass, sensors_entry, freezer, {"hold_until": until.isoformat()})
+    assert hass.states.get(SOURCE).state == "off"
+    assert hass.states.get(STATE).state == "manual_hold"
+    await _at(hass, freezer, timedelta(hours=1, seconds=2))
+    assert hass.states.get(SOURCE).state == "on"
+
+
+async def test_a_restart_does_not_start_the_minimum_run_time_again(hass, sensors_entry, freezer):
+    since = dt_util.parse_datetime(NOW) - timedelta(hours=2)
+    await _restart(hass, sensors_entry, freezer, {"source": "gas_boiler", "source_since": since.isoformat()})
+    assert hass.states.get(SOURCE).state == "on"  # gas ran for two hours, not since the restart
+
+
+async def test_the_measured_cop_survives_a_restart(hass, sensors_entry, freezer):
+    end = dt_util.parse_datetime(NOW) - timedelta(minutes=5)
+    kept = {"entity": "sensor.cop", "start": (end - timedelta(minutes=30)).isoformat(), "end": end.isoformat(),
+            "value": 4.2, "temperature": 5.0}
+    with_options(hass, sensors_entry, cop_heating_entity="sensor.cop")
+    await _restart(hass, sensors_entry, freezer, {"cop": kept})
+    assert float(hass.states.get("sensor.heat_source_planner_cop").state) == 4.2
+    entity, span = sensors_entry.runtime_data.cop_to_keep()
+    assert entity == "sensor.cop" and span.cop == 4.2 and span.end == end
+
+
+async def test_a_measured_cop_of_another_sensor_is_not_kept(hass, sensors_entry, freezer):
+    end = dt_util.parse_datetime(NOW)
+    kept = {"entity": "sensor.old", "start": (end - timedelta(minutes=30)).isoformat(), "end": end.isoformat(),
+            "value": 4.2, "temperature": 5.0}
+    with_options(hass, sensors_entry, cop_heating_entity="sensor.cop")
+    await _restart(hass, sensors_entry, freezer, {"cop": kept})
+    assert float(hass.states.get("sensor.heat_source_planner_cop").state) == 3.8  # the curve
+
+
+async def test_a_restart_without_kept_data_still_waits_the_minimum_run_time(hass, sensors_entry, freezer):
+    await _restart(hass, sensors_entry, freezer, {})
+    assert hass.states.get(SOURCE).state == "off"

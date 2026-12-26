@@ -2,6 +2,22 @@
 
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.5.0-snapshot.4] - 2026-12-26
+
+### Fixed
+- **No more quick switches between gas and the heat pump when it starts or stops.** A live COP sensor falls to 1 or 2 at those moments, and one such reading sent the house to gas; the next start did it again. The planner now uses the median over the last 3 hours of running, without the first 15 minutes after each start, and the curve until there are 30 minutes of readings. It survives a restart. The diagnostics show the live and the used value.
+- **A low battery no longer stops a heat pump that is cheaper than gas.** Below *Battery start* the heat pump could not come back for hours, even when it won at the buy price.
+- **A manual change survives a restart:** the hold (2 h) goes on after Home Assistant restarts. Before, a restart ended it and the plan took over at once.
+- **The plan returns as soon as a manual hold or a minimum run time ends**, not at the next quarter hour (up to 15 minutes late before).
+- **A restart, or the switch reconnecting, does not start the minimum run time again:** the integration remembers since when the source really runs.
+
+### Changed (breaking)
+- ***Battery start* and *Battery stop* now limit only the sun rule.** With a low battery the heat pump does not run just because the sun shines, but it does when it is the cheaper source (*Prefer heat pump up to* counts). Before, a low battery always meant gas. The minimum run time now holds here too. A lost grid still means gas.
+- The default minimum run times are 120 min for the heat pump (was 30) and 60 min for gas (was 15). Values you have saved stay: change them under *Configure → Behaviour*.
+
+### Changed
+- *Battery start* and *Battery stop* exist only while a *Battery charge* sensor is set, and *Solar start* and *Solar stop* only while a *Solar power* sensor is set. Before, they were there without one and changed nothing.
+
 ## [0.5.0-snapshot.3] - 2026-12-01
 
 ### Changed

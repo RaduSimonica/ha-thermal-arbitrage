@@ -79,9 +79,9 @@
           "backup_heater_entities": "On while the heat pump's backup heater (resistive, COP 1) runs, e.g. ESPAltherma's backup heater steps. While *Control* is on, a backup heater that keeps running goes to gas for a while.",
           "defrost_entity": "On while the heat pump defrosts. Meanwhile the integration does not switch for the plan (a heat pump error or the grid still do).",
           "failover_entity": "A sensor that is on while the heating controller runs by itself (for example after it lost contact with Home Assistant, until it hands control back). Meanwhile the integration leaves the heat source switch alone.",
-          "cop_heating_entity": "A sensor with the heat pump's COP, best one that is always available (e.g. today's COP). It sets the COP now, and the curve is scaled to it for the coming hours.",
-          "solar_power_entity": "What the panels make now (all of them). From *Solar start* on the heat pump runs, whatever the cost, until the solar power falls below *Solar stop* (number entities you can change on a dashboard). Measured now: the plan for the coming hours assumes no sun.",
-          "battery_soc_entity": "The house battery's charge in %. Below *Battery start* the heat pump does not start; while it runs, below *Battery stop* it goes to gas. This comes before the sun and the price. Leave empty to ignore the battery."
+          "cop_heating_entity": "A sensor with the heat pump's COP for space heating, live or daily. The median over its last 3 hours of running is used, without the first 15 minutes after a start, and the curve is scaled to it. Until there are 30 minutes of readings the curve is used.",
+          "solar_power_entity": "What the panels make now (all of them). From *Solar start* on the heat pump runs, whatever the cost, until the solar power falls below *Solar stop* (number entities you can change on a dashboard, there only while this is set). Measured now: the plan for the coming hours assumes no sun.",
+          "battery_soc_entity": "The house battery's charge in %. Below *Battery start* the heat pump does not start just because the sun shines; a run on sun ends below *Battery stop*. A heat pump that is the cheaper source at the buy price runs whatever the battery. Leave empty to ignore the battery (the two levels then disappear)."
         }
       }
     },
@@ -186,9 +186,9 @@
           "backup_heater_entities": "On while the heat pump's backup heater (resistive, COP 1) runs, e.g. ESPAltherma's backup heater steps. While *Control* is on, a backup heater that keeps running goes to gas for a while.",
           "defrost_entity": "On while the heat pump defrosts. Meanwhile the integration does not switch for the plan (a heat pump error or the grid still do).",
           "failover_entity": "A sensor that is on while the heating controller runs by itself (for example after it lost contact with Home Assistant, until it hands control back). Meanwhile the integration leaves the heat source switch alone.",
-          "cop_heating_entity": "A sensor with the heat pump's COP, best one that is always available (e.g. today's COP). It sets the COP now, and the curve is scaled to it for the coming hours.",
-          "solar_power_entity": "What the panels make now (all of them). From *Solar start* on the heat pump runs, whatever the cost, until the solar power falls below *Solar stop* (number entities you can change on a dashboard). Measured now: the plan for the coming hours assumes no sun.",
-          "battery_soc_entity": "The house battery's charge in %. Below *Battery start* the heat pump does not start; while it runs, below *Battery stop* it goes to gas. This comes before the sun and the price. Leave empty to ignore the battery."
+          "cop_heating_entity": "A sensor with the heat pump's COP for space heating, live or daily. The median over its last 3 hours of running is used, without the first 15 minutes after a start, and the curve is scaled to it. Until there are 30 minutes of readings the curve is used.",
+          "solar_power_entity": "What the panels make now (all of them). From *Solar start* on the heat pump runs, whatever the cost, until the solar power falls below *Solar stop* (number entities you can change on a dashboard, there only while this is set). Measured now: the plan for the coming hours assumes no sun.",
+          "battery_soc_entity": "The house battery's charge in %. Below *Battery start* the heat pump does not start just because the sun shines; a run on sun ends below *Battery stop*. A heat pump that is the cheaper source at the buy price runs whatever the battery. Leave empty to ignore the battery (the two levels then disappear)."
         }
       },
       "behaviour": {

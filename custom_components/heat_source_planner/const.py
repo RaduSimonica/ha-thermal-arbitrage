@@ -29,14 +29,14 @@ CONF_SWITCH_ON = "switch_on_means"  # which source the switch's "on" selects
 CONF_OUTDOOR_ENTITY = "outdoor_temperature_entity"
 CONF_WEATHER_ENTITY = "weather_entity"
 CONF_SOLAR_POWER_ENTITY = "solar_power_entity"  # what the panels make now: is there sun?
-CONF_BATTERY_ENTITY = "battery_soc_entity"  # the house battery's charge (%): too low -> no heat pump
+CONF_BATTERY_ENTITY = "battery_soc_entity"  # the house battery's charge (%): too low -> no run on the sun
 CONF_GRID_STATE_ENTITY = "grid_state_entity"  # whether the grid is there
 CONF_GRID_CONNECTED_STATE = "grid_connected_state"  # the state that means "connected"
 CONF_FAILOVER_ENTITY = "failover_entity"  # the controller's failover is active: hands off
 CONF_HP_ERROR_ENTITIES = "heat_pump_error_entities"  # error codes/types: any problem for a while -> gas
 CONF_BACKUP_HEATER_ENTITIES = "backup_heater_entities"  # the backup heater runs (COP 1) -> gas for a while
 CONF_DEFROST_ENTITY = "defrost_entity"  # the heat pump defrosts: no switching for the plan meanwhile
-CONF_COP_HEATING_ENTITY = "cop_heating_entity"  # a measured COP, fits the curve to the heat pump
+CONF_COP_HEATING_ENTITY = "cop_heating_entity"  # a measured COP (its median while running), fits the curve
 SENSOR_KEYS = (
     CONF_SWITCH,
     CONF_OUTDOOR_ENTITY,
@@ -86,8 +86,8 @@ CONF_BACKUP_HEATER_GAS_MIN = "backup_heater_gas_minutes"  # then gas this long b
 NUM_PREFER = "prefer_heat_pump"  # the heat pump counts as cheaper up to this % dearer than gas
 NUM_SUN_START = "sun_start"  # kW of solar from which the heat pump runs on sun
 NUM_SUN_STOP = "sun_stop"  # kW of solar below which a run on sun ends
-NUM_BATTERY_START = "battery_start"  # % of battery below which the heat pump does not start
-NUM_BATTERY_STOP = "battery_stop"  # % of battery below which a running heat pump goes to gas
+NUM_BATTERY_START = "battery_start"  # % of battery below which the heat pump does not start on sun
+NUM_BATTERY_STOP = "battery_stop"  # % of battery below which a run on sun ends
 NUMBER_DEFAULTS = {NUM_PREFER: 0.0, NUM_SUN_START: 2.0, NUM_SUN_STOP: 1.5, NUM_BATTERY_START: 50.0, NUM_BATTERY_STOP: 30.0}
 
 DEFAULT_COP_HEATING = "-15: 1.9, -10: 2.2, -5: 2.7, 0: 3.2, 5: 3.8, 10: 4.4, 15: 5.0"
@@ -97,8 +97,8 @@ DEFAULTS = {
     CONF_EFFICIENCY_HEATING: 95.0,
     CONF_COP_HEATING: DEFAULT_COP_HEATING,
     CONF_SWITCH_ON: HEAT_PUMP,
-    CONF_MIN_RUN_HEAT_PUMP: 30,
-    CONF_MIN_RUN_GAS: 15,
+    CONF_MIN_RUN_HEAT_PUMP: 120,
+    CONF_MIN_RUN_GAS: 60,
     CONF_MARGIN_PCT: 10.0,
     CONF_MARGIN_ABS: 0.02,
     CONF_HOLD_HOURS: 2.0,

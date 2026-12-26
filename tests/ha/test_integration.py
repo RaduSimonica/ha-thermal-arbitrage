@@ -227,12 +227,20 @@ async def test_no_temperature_means_no_recommendation_but_the_gas_cost(hass, sen
     assert hass.states.get("sensor.heat_source_planner_heat_pump_heat_cost").state == "unknown"
 
 
+async def _minutes(hass, freezer, minutes: int) -> None:
+    freezer.tick(timedelta(minutes=minutes))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+
+
 async def test_a_measured_cop_works_without_any_temperature(hass, sensors_entry, freezer):
     freezer.move_to(NOW)
     set_prices(hass, 1.49, 0.59)
     hass.states.async_set("sensor.cop", "5.0")
     hass.config_entries.async_update_entry(sensors_entry, options={"cop_heating_entity": "sensor.cop"})
     await setup(hass, sensors_entry)
+    assert hass.states.get(RECOMMENDED).attributes["missing"] == ["cop"]  # one reading says too little
+    await _minutes(hass, freezer, 45)
     assert value(hass, "sensor.heat_source_planner_cop") == 5.0
     assert value(hass, "sensor.heat_source_planner_heat_pump_heat_cost") == pytest.approx(1.49 / 5.0, abs=1e-4)
     assert hass.states.get(RECOMMENDED).state == "heat_pump"
@@ -248,10 +256,40 @@ async def test_a_measured_cop_scales_the_curve_for_the_coming_hours(hass, sensor
     hass.states.async_set("sensor.cop", "3.04")  # 80 % of the curve
     with_options(hass, sensors_entry, weather_entity="weather.home", cop_heating_entity="sensor.cop")
     await setup(hass, sensors_entry)
-    await hass.async_block_till_done()
+    assert value(hass, "sensor.heat_source_planner_cop") == pytest.approx(3.8)  # the curve until it is known
+    await _minutes(hass, freezer, 45)
     rows = {r["start"]: r for r in hass.states.get(PLAN).attributes["plan"]}
-    assert rows["2026-11-28T12:00:00+02:00"]["cop"] == 3.04
+    assert rows["2026-11-28T12:45:00+02:00"]["cop"] == 3.04
     assert rows["2026-11-28T16:00:00+02:00"]["cop"] == pytest.approx(4.4 * 0.8, abs=0.01)
+
+
+async def test_a_start_of_the_heat_pump_does_not_send_the_house_to_gas(hass, sensors_entry, freezer):
+    """Real readings of 24 December 2026: each start read as a COP of 0.7 to 2, and the plan went to gas."""
+    freezer.move_to(NOW)
+    set_prices(hass, 1.2271, 0.59)
+    set_outdoor(hass, 6)  # the curve: 3.92, so 0.313 against gas 0.334
+    hass.states.async_set(SWITCH, "on")
+    hass.states.async_set("sensor.cop", "4.2")
+    with_options(hass, sensors_entry, heat_source_switch=SWITCH, cop_heating_entity="sensor.cop")
+    await setup(hass, sensors_entry)
+    await _minutes(hass, freezer, 60)
+    assert value(hass, "sensor.heat_source_planner_cop") == 4.2
+    hass.states.async_set("sensor.cop", "unavailable")
+    await _minutes(hass, freezer, 30)
+    for reading in ("0", "0.69", "1.69", "1.66", "2.01", "1.66", "1.19", "0.0", "unavailable"):
+        hass.states.async_set("sensor.cop", reading)
+        await _minutes(hass, freezer, 2)
+        await sensors_entry.runtime_data.async_refresh()
+        await hass.async_block_till_done()
+        assert hass.states.get(RECOMMENDED).state == "heat_pump", reading
+        assert value(hass, "sensor.heat_source_planner_cop") == 4.2, reading
+
+
+async def test_the_default_minimum_run_times(hass, sensors_entry):
+    from custom_components.heat_source_planner.settings import planner_settings
+
+    defaults = planner_settings({})
+    assert defaults.min_run_heat_pump == timedelta(hours=2) and defaults.min_run_gas == timedelta(hours=1)
 
 
 async def test_an_unbelievable_cop_reading_falls_back_to_the_curve(hass, sensors_entry, freezer):

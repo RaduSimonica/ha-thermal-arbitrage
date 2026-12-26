@@ -170,13 +170,28 @@ def test_the_battery_blocks_a_start_below_one_level_and_stops_a_run_below_anothe
     assert not battery_low(40, True, 30, 50) and battery_low(29, True, 30, 50)  # a stop above the start: the start
 
 
-def test_a_low_battery_beats_the_sun_the_price_and_the_minimum_run_time():
+def test_a_low_battery_turns_the_sun_rule_off_but_not_the_price():
+    ago = T0 - timedelta(hours=1)
+    # Gas is cheaper: only the sun would run the heat pump, and the battery needs it first.
     for current in (None, GAS_BOILER, HEAT_PUMP):
-        steps = plan([iv(0, buy=0.3, sun=True, low=True)], settings(), current, T0 - timedelta(minutes=1), T0)
-        assert steps[0].source == GAS_BOILER and steps[0].reason == REASON_BATTERY, current
-    # Measured now: the next intervals decide as usual (gas runs from now, so its minimum time counts).
-    steps = plan([iv(0, buy=0.3, low=True), iv(1, buy=0.3)], settings(), HEAT_PUMP, T0 - timedelta(minutes=1), T0)
-    assert [s.source for s in steps] == [GAS_BOILER, HEAT_PUMP]
+        steps = plan([iv(0, sun=True, low=True)], settings(), current, ago, T0)
+        assert (steps[0].source, steps[0].reason) == (GAS_BOILER, REASON_BATTERY), current
+    # The heat pump is cheaper at the buy price: it runs from the grid, with or without sun.
+    for sun in (True, False):
+        for current in (None, GAS_BOILER, HEAT_PUMP):
+            steps = plan([iv(0, buy=0.6, sun=sun, low=True)], settings(), current, ago, T0)
+            assert (steps[0].source, steps[0].reason) == (HEAT_PUMP, REASON_CHEAPER), (sun, current)
+    # The user's preference counts as well: 0.375 against gas 0.334.
+    steps = plan([iv(0, cop=3.5, low=True)], settings(prefer_heat_pump_pct=15), HEAT_PUMP, ago, T0)
+    assert (steps[0].source, steps[0].reason) == (HEAT_PUMP, REASON_PREFERRED)
+
+
+def test_a_low_battery_waits_for_the_minimum_run_time_and_a_full_one_decides_nothing():
+    steps = plan([iv(0, sun=True, low=True)], settings(), HEAT_PUMP, T0 - timedelta(minutes=5), T0)
+    assert (steps[0].source, steps[0].reason) == (HEAT_PUMP, REASON_MIN_RUN)
+    # Not low, but no sun: the energy in it may come from the grid, so the price decides.
+    steps = plan([iv(0)], settings(), HEAT_PUMP, T0 - timedelta(hours=1), T0)
+    assert (steps[0].source, steps[0].reason) == (GAS_BOILER, REASON_CHEAPER)
 
 
 def test_the_sun_ignores_the_margin_but_not_the_minimum_run_time():
