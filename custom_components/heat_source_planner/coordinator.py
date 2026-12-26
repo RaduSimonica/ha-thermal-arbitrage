@@ -28,6 +28,7 @@ from .const import (
     CONF_BACKUP_HEATER_MIN,
     CONF_BATTERY_ENTITY,
     CONF_BUY_ENTITY,
+    CONF_COP_HEATING,
     CONF_COP_HEATING_ENTITY,
     CONF_DEFROST_ENTITY,
     CONF_FAILOVER_ENTITY,
@@ -65,7 +66,7 @@ from .const import (
     SOURCE_SENSORS,
 )
 from .control import MODE_AUTO, STATE_FOLLOWING, STATE_OFF, Decision, Watch, any_fault, decide
-from .cop import CopModel, usable
+from .cop import CopHistory, CopModel, CopSpan, usable
 from .forecast import POWER_UNITS, parse_hourly, temperature_at
 from .planner import REASON_NO_DATA, Interval, Settings, Step, battery_low, next_change, plan, sunny
 from .prices import PricePoint, currency_of, local_day_bounds, parse_prices
@@ -86,7 +87,7 @@ class PlanData:
     unit: str | None = None  # e.g. "RON/kWh"
     gas_price: float | None = None
     sun: bool = False  # the sun shines enough now
-    battery_low: bool = False  # the battery is too low for the heat pump now
+    battery_low: bool = False  # the battery is too low to run on the sun now
     settings: Settings | None = None
     inputs: dict[str, Any] = field(default_factory=dict)  # what the decision used, for diagnostics
     missing: list[str] = field(default_factory=list)  # why the heat pump's cost is unknown now
@@ -129,6 +130,10 @@ class HeatSourceCoordinator(DataUpdateCoordinator[PlanData]):
             self.numbers[NUM_SUN_START] = float(legacy)
             self.numbers[NUM_SUN_STOP] = round(float(legacy) * 0.75, 2)
         self.hold_until: datetime | None = None
+        # The source that runs and since when, kept through restarts and the switch's reconnects
+        # (its own last change is then the moment it came back, not when the source started).
+        self.source_since: tuple[str, datetime] | None = None
+        self.cop_history = CopHistory()
         self.decision = Decision(STATE_OFF)
         self.actions: deque[dict[str, Any]] = deque(maxlen=20)
         self._own_contexts: deque[str] = deque(maxlen=20)
@@ -182,6 +187,10 @@ class HeatSourceCoordinator(DataUpdateCoordinator[PlanData]):
             self.config_entry.async_on_unload(
                 async_track_state_change_event(self.hass, levels, self._level_changed)
             )
+        if cop_entity := self._opt(CONF_COP_HEATING_ENTITY):
+            self.config_entry.async_on_unload(
+                async_track_state_change_event(self.hass, [cop_entity], self._cop_changed)
+            )
         self.config_entry.async_on_unload(
             async_track_utc_time_change(self.hass, self._tick, minute=(0, 15, 30, 45), second=2)
         )
@@ -207,6 +216,11 @@ class HeatSourceCoordinator(DataUpdateCoordinator[PlanData]):
         _, sun, _, low = self._levels()
         if (sun, low) != (self.data.sun, self.data.battery_low):
             self.hass.async_create_task(self.async_refresh())
+
+    @callback
+    def _cop_changed(self, _event: Event[EventStateChangedData]) -> None:
+        """Only noted: a live COP changes several times a minute, and one reading decides nothing."""
+        self._observe_cop(dt_util.utcnow())
 
     # -- acting ---------------------------------------------------------------------
 
@@ -241,6 +255,24 @@ class HeatSourceCoordinator(DataUpdateCoordinator[PlanData]):
         self.hold_until = now + timedelta(hours=hours)
         self._log("manual_flip", self._source_of(new.state), now)
         self._control_changed()
+
+    async def async_restore(
+        self,
+        enabled: bool,
+        hold_until: datetime | None,
+        source_since: tuple[str, datetime] | None,
+        cop: tuple[str, CopSpan] | None = None,
+    ) -> None:
+        """What the Control switch kept from before a restart: a manual hold goes on, a run is not new,
+        and the COP is still known (if it came from the same sensor)."""
+        self.control_enabled = enabled
+        now = dt_util.utcnow()
+        self.hold_until = hold_until if enabled and hold_until is not None and hold_until > now else None
+        if source_since is not None:
+            self.source_since = source_since
+        if cop is not None and cop[0] == self._opt(CONF_COP_HEATING_ENTITY):
+            self.cop_history.restore(cop[1], now)
+        await self.async_refresh()
 
     async def async_set_control(self, enabled: bool) -> None:
         self.control_enabled = enabled
@@ -292,7 +324,7 @@ class HeatSourceCoordinator(DataUpdateCoordinator[PlanData]):
                     self._log(on if watch.active else off, None, now)
                     changed = True
                 watches.append((watch, delays))
-            self._schedule_wakeup(watches)
+            self._schedule_wakeup(watches, self._deadlines(now))
             decision = decide(
                 enabled=self.control_enabled, mode=self.mode, planned=planned, current=current,
                 failover=failover, hold_until=self.hold_until, now=now, grid_lost=self.grid.active,
@@ -353,11 +385,27 @@ class HeatSourceCoordinator(DataUpdateCoordinator[PlanData]):
             self._wakeup()
             self._wakeup = None
 
+    def _deadlines(self, now: datetime) -> list[datetime]:
+        """When a manual hold or the minimum run time of the running source ends."""
+        found = []
+        if self.hold_until is not None and self.hold_until > now:
+            found.append(self.hold_until)
+        cfg = self.data.settings if self.data else None
+        current, since = self._current_source()
+        if cfg is not None and current is not None and since is not None:
+            end = since + (cfg.min_run_heat_pump if current == HEAT_PUMP else cfg.min_run_gas)
+            if end > now:
+                found.append(end)
+        return found
+
     @callback
-    def _schedule_wakeup(self, watches: list[tuple[Watch, tuple[timedelta, timedelta]]]) -> None:
-        """Wake up at the first moment a watch may change on its own (a delay running out)."""
+    def _schedule_wakeup(
+        self, watches: list[tuple[Watch, tuple[timedelta, timedelta]]], others: list[datetime]
+    ) -> None:
+        """Wake up at the first moment the decision may change on its own: a delay, a hold or a
+        minimum run time running out. Otherwise that waits for the next 15-minute tick."""
         self._cancel_wakeup()
-        deadlines = [d for w, delays in watches if (d := w.next_deadline(*delays)) is not None]
+        deadlines = [d for w, delays in watches if (d := w.next_deadline(*delays)) is not None] + others
         if deadlines:
             self._wakeup = async_track_point_in_utc_time(
                 self.hass, self._due, min(deadlines) + timedelta(seconds=1)
@@ -366,7 +414,7 @@ class HeatSourceCoordinator(DataUpdateCoordinator[PlanData]):
     @callback
     def _due(self, _now: datetime) -> None:
         self._wakeup = None
-        self.hass.async_create_task(self.async_act())
+        self.hass.async_create_task(self.async_refresh())  # a new plan, then acting on it
 
     def _is_on(self, entity_id: str | None) -> bool:
         state = self.hass.states.get(entity_id or "")
@@ -447,11 +495,31 @@ class HeatSourceCoordinator(DataUpdateCoordinator[PlanData]):
         reading = self._number(self._opt(key))
         return usable(reading[0]) if reading else None
 
+    def _outdoor(self, now: datetime) -> tuple[float | None, float | None]:
+        """The outdoor sensor, and the temperature to use now (the forecast if there is no sensor)."""
+        reading = self._number(self._opt(CONF_OUTDOOR_ENTITY))
+        sensor = reading[0] if reading else None
+        return sensor, sensor if sensor is not None else temperature_at(self.weather_hourly, now)
+
+    def _observe_cop(self, now: datetime) -> float | None:
+        reading = self._cop_reading(CONF_COP_HEATING_ENTITY)
+        self.cop_history.observe(reading, self._outdoor(now)[1], now)
+        return reading
+
+    def cop_to_keep(self) -> tuple[str, CopSpan] | None:
+        """The measured COP and its sensor, for after a restart."""
+        entity = self._opt(CONF_COP_HEATING_ENTITY)
+        kept = self.cop_history.summary(settings.curve(self.options, CONF_COP_HEATING)) if entity else None
+        return (entity, kept) if kept else None
+
     def _current_source(self) -> tuple[str | None, datetime | None]:
         state: State | None = self.hass.states.get(self._opt(CONF_SWITCH) or "")
         if state is None or state.state not in ("on", "off"):
             return None, None
-        return self._source_of(state.state), state.last_changed
+        source = self._source_of(state.state)
+        if self.source_since is None or self.source_since[0] != source:
+            self.source_since = (source, state.last_changed)
+        return self.source_since
 
     def _gas_price(self) -> float:
         reading = self._number(self._opt(CONF_GAS_PRICE_ENTITY))
@@ -493,11 +561,11 @@ class HeatSourceCoordinator(DataUpdateCoordinator[PlanData]):
         # Sun and battery are measured now, never forecast: the plan's future intervals have neither.
         solar_kw, sun, soc, low = self._levels()
         self._sunny = sun
-        outdoor = self._number(self._opt(CONF_OUTDOOR_ENTITY))
-        outdoor_now = outdoor[0] if outdoor else None
-        temp_now = outdoor_now if outdoor_now is not None else temperature_at(self.weather_hourly, now)
-        # A measured COP sets the level now; the curve gives how it changes with the temperature.
-        cop = CopModel(cfg.cop_heating, self._cop_reading(CONF_COP_HEATING_ENTITY), temp_now)
+        outdoor_now, temp_now = self._outdoor(now)
+        # The measured COP (its median while running) sets the level; the curve gives how it changes
+        # with the temperature, and stands in until there is enough to go by.
+        cop_live = self._observe_cop(now)
+        cop = CopModel(cfg.cop_heating, self.cop_history.typical(cfg.cop_heating, temp_now), temp_now)
 
         intervals: list[Interval] = []
         for i, p in enumerate(points):
@@ -538,7 +606,9 @@ class HeatSourceCoordinator(DataUpdateCoordinator[PlanData]):
                 "battery_low": low,
                 "outdoor_temperature": outdoor_now,
                 "temperature_used_now": temp_now,
+                "cop_heating_live": cop_live,
                 "cop_heating_measured": cop.measured,
+                "cop_heating_measured_minutes": round(self.cop_history.duration.total_seconds() / 60),
                 "cop_heating_scale": round(cop.scale, 3),
                 "weather_hours": len(self.weather_hourly),
                 "price_intervals": len(points),

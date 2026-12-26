@@ -79,9 +79,9 @@
           "backup_heater_entities": "Pornit cât timp funcționează rezistența de rezervă a pompei (COP 1), de ex. treptele rezistenței din ESPAltherma. Cât timp *Control* e pornit, o rezistență care tot funcționează trece pe gaz pentru o vreme.",
           "defrost_entity": "Pornit cât timp pompa se dezghează. Între timp integrarea nu comută după plan (o eroare a pompei sau rețeaua o fac în continuare).",
           "failover_entity": "Un senzor pornit cât timp controllerul de încălzire funcționează singur (de exemplu după ce a pierdut legătura cu Home Assistant, până predă controlul înapoi). Între timp integrarea nu atinge comutatorul sursei de căldură.",
-          "cop_heating_entity": "Un senzor cu COP-ul pompei de căldură, ideal unul mereu disponibil (de ex. COP-ul de azi). Dă COP-ul de acum, iar curba e scalată după el pentru orele următoare.",
-          "solar_power_entity": "Cât produc panourile acum (toate). De la *Pornire la solar* pompa funcționează, oricât ar costa, până când puterea solară scade sub *Oprire la solar* (entități număr pe care le poți schimba din dashboard). Măsurat acum: planul pentru orele următoare presupune că nu e soare.",
-          "battery_soc_entity": "Încărcarea bateriei casei, în %. Sub *Pornire la baterie* pompa nu pornește; dacă merge, sub *Oprire la baterie* trece pe gaz. Are prioritate față de soare și preț. Lasă gol ca să nu se țină cont de baterie."
+          "cop_heating_entity": "Un senzor cu COP-ul pompei de căldură la încălzire, instantaneu sau zilnic. Se folosește mediana ultimelor 3 ore de funcționare, fără primele 15 minute după o pornire, iar curba e scalată după ea. Până se adună 30 de minute de citiri se folosește curba.",
+          "solar_power_entity": "Cât produc panourile acum (toate). De la *Pornire la solar* pompa funcționează, oricât ar costa, până când puterea solară scade sub *Oprire la solar* (entități număr pe care le poți schimba din dashboard, doar cât timp acesta e setat). Măsurat acum: planul pentru orele următoare presupune că nu e soare.",
+          "battery_soc_entity": "Încărcarea bateriei casei, în %. Sub *Pornire la baterie* pompa nu pornește doar pentru că e soare; o funcționare pe soare se oprește sub *Oprire la baterie*. Dacă pompa e sursa mai ieftină la prețul de cumpărare, merge oricare ar fi nivelul bateriei. Lasă gol ca să nu se țină cont de baterie (cele două niveluri dispar atunci)."
         }
       }
     },
@@ -186,9 +186,9 @@
           "backup_heater_entities": "Pornit cât timp funcționează rezistența de rezervă a pompei (COP 1), de ex. treptele rezistenței din ESPAltherma. Cât timp *Control* e pornit, o rezistență care tot funcționează trece pe gaz pentru o vreme.",
           "defrost_entity": "Pornit cât timp pompa se dezghează. Între timp integrarea nu comută după plan (o eroare a pompei sau rețeaua o fac în continuare).",
           "failover_entity": "Un senzor pornit cât timp controllerul de încălzire funcționează singur (de exemplu după ce a pierdut legătura cu Home Assistant, până predă controlul înapoi). Între timp integrarea nu atinge comutatorul sursei de căldură.",
-          "cop_heating_entity": "Un senzor cu COP-ul pompei de căldură, ideal unul mereu disponibil (de ex. COP-ul de azi). Dă COP-ul de acum, iar curba e scalată după el pentru orele următoare.",
-          "solar_power_entity": "Cât produc panourile acum (toate). De la *Pornire la solar* pompa funcționează, oricât ar costa, până când puterea solară scade sub *Oprire la solar* (entități număr pe care le poți schimba din dashboard). Măsurat acum: planul pentru orele următoare presupune că nu e soare.",
-          "battery_soc_entity": "Încărcarea bateriei casei, în %. Sub *Pornire la baterie* pompa nu pornește; dacă merge, sub *Oprire la baterie* trece pe gaz. Are prioritate față de soare și preț. Lasă gol ca să nu se țină cont de baterie."
+          "cop_heating_entity": "Un senzor cu COP-ul pompei de căldură la încălzire, instantaneu sau zilnic. Se folosește mediana ultimelor 3 ore de funcționare, fără primele 15 minute după o pornire, iar curba e scalată după ea. Până se adună 30 de minute de citiri se folosește curba.",
+          "solar_power_entity": "Cât produc panourile acum (toate). De la *Pornire la solar* pompa funcționează, oricât ar costa, până când puterea solară scade sub *Oprire la solar* (entități număr pe care le poți schimba din dashboard, doar cât timp acesta e setat). Măsurat acum: planul pentru orele următoare presupune că nu e soare.",
+          "battery_soc_entity": "Încărcarea bateriei casei, în %. Sub *Pornire la baterie* pompa nu pornește doar pentru că e soare; o funcționare pe soare se oprește sub *Oprire la baterie*. Dacă pompa e sursa mai ieftină la prețul de cumpărare, merge oricare ar fi nivelul bateriei. Lasă gol ca să nu se țină cont de baterie (cele două niveluri dispar atunci)."
         }
       },
       "behaviour": {

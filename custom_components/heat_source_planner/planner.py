@@ -5,13 +5,13 @@ The cost of one kWh of heat:
 * heat pump: buy price / COP (from the outdoor temperature, or measured);
 * gas boiler: gas price / boiler efficiency (on the same basis as the gas price).
 
-Three rules, the first that applies wins:
+Two rules, the first that applies wins:
 
-0. **Battery:** below a level (measured now) the heat pump does not start, and below a lower level it
-   stops: gas, whatever the sun, the price or the minimum run time.
 1. **Sun:** while the sun shines (solar power from a start level until it falls below a stop level, measured now) the heat pump runs,
    whatever the cost: greedy, to burn as little gas as possible. Sun is not forecast: future
-   intervals have none.
+   intervals have none. A low battery (measured now, a start and a stop level) turns this rule off, so
+   the sun charges the battery first. It does not touch the next rule: a heat pump that wins at the buy
+   price is worth running from the grid. A full battery decides nothing either: it may hold grid energy.
 2. **Cheaper:** otherwise the cheaper source at the buy price (the heat pump in cheap hours on a
    dynamic tariff, gas otherwise). The user may prefer the heat pump up to a percentage dearer
    than gas: it then counts as cheaper while its cost is within that percentage. The plan walks the intervals in order and keeps the source it has unless the
@@ -36,7 +36,7 @@ REASON_PREFERRED = "preferred"  # gas is cheaper, but the heat pump is within th
 REASON_MARGIN = "margin"  # the heat pump is cheaper, but not by enough to leave gas
 REASON_MIN_RUN = "min_run_time"  # the other source wins, but this one has not run long enough
 REASON_NO_DATA = "no_data"  # no buy price, or no COP (no temperature, no measured COP): keep what runs
-REASON_BATTERY = "battery_low"  # the battery is too low for the heat pump: gas
+REASON_BATTERY = "battery_low"  # the sun shines, but the battery is too low to run on it, and gas is cheaper
 REASONS = (
     REASON_CHEAPER, REASON_SUN, REASON_PREFERRED, REASON_MARGIN, REASON_MIN_RUN, REASON_NO_DATA, REASON_BATTERY,
 )
@@ -63,7 +63,7 @@ class Interval:
     temperature: float | None  # outdoor °C
     sun: bool = False  # the sun shines enough (measured now; never in the future)
     cop: float | None = None  # when known (measured or fitted); otherwise from the curve and the temperature
-    battery_low: bool = False  # the battery is too low for the heat pump (measured now; never in the future)
+    battery_low: bool = False  # the battery is too low to run on the sun (measured now; never in the future)
 
 
 @dataclass(frozen=True, slots=True)
@@ -164,8 +164,8 @@ def sunny(solar_kw: float | None, was_sunny: bool, start_kw: float, stop_kw: flo
 
 
 def battery_low(soc_pct: float | None, heat_pump_runs: bool, start_pct: float, stop_pct: float) -> bool:
-    """Whether the battery is too low for the heat pump: it does not start below ``start_pct`` and,
-    once it runs, stops below ``stop_pct``. An unknown level does not count."""
+    """Whether the battery is too low to run on the sun: no start below ``start_pct`` and, once the
+    heat pump runs, no going on below ``stop_pct``. An unknown level does not count."""
     if soc_pct is None:
         return False
     return soc_pct < (min(stop_pct, start_pct) if heat_pump_runs else start_pct)
@@ -183,13 +183,8 @@ def plan(
     for interval in intervals:
         at = max(interval.start, now)
         c = costs(interval, settings)
-        if interval.battery_low:  # before everything else, also the minimum run time
-            if current != GAS_BOILER:
-                current, since = GAS_BOILER, at
-            steps.append(Step(interval, c, current, REASON_BATTERY))
-            continue
         wanted = _wanted(c, settings)
-        sun = interval.sun
+        sun = interval.sun and not interval.battery_low
         if wanted is None and not sun:
             steps.append(Step(interval, c, current, REASON_NO_DATA))
             continue
@@ -197,6 +192,8 @@ def plan(
             reason = REASON_SUN
         elif wanted == HEAT_PUMP and c.cheaper == GAS_BOILER:
             reason = REASON_PREFERRED
+        elif interval.sun and not sun and wanted == GAS_BOILER:
+            reason = REASON_BATTERY
         else:
             reason = REASON_CHEAPER
         if sun:

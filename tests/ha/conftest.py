@@ -18,6 +18,9 @@ WEATHER = "weather.home"
 
 NOW = "2026-11-28 12:00:30+02:00"  # a Saturday, Europe/Bucharest (EET, UTC+2)
 
+# Short minimum run times, so that a test need not wait for hours (the defaults have their own test).
+SHORT_RUNS = {"min_run_heat_pump_min": 30, "min_run_gas_boiler_min": 15}
+
 RECOMMENDED = "sensor.heat_source_planner_recommended_source"
 PLAN = "sensor.heat_source_planner_plan"
 
@@ -71,7 +74,7 @@ def sensors_entry(hass: HomeAssistant):
     e = MockConfigEntry(
         domain=DOMAIN,
         data={"price_source": "sensors", "buy_price_entity": BUY, "sell_price_entity": SELL},
-        options={"outdoor_temperature_entity": OUTDOOR},
+        options={"outdoor_temperature_entity": OUTDOOR} | SHORT_RUNS,
     )
     e.add_to_hass(hass)
     return e
@@ -82,7 +85,7 @@ def series_entry(hass: HomeAssistant):
     e = MockConfigEntry(
         domain=DOMAIN,
         data={"price_source": "series", "price_entity": SERIES},
-        options={"outdoor_temperature_entity": OUTDOOR},
+        options={"outdoor_temperature_entity": OUTDOOR} | SHORT_RUNS,
     )
     e.add_to_hass(hass)
     return e
