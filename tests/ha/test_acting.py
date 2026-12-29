@@ -1,6 +1,8 @@
 """Acting: the Control switch, the Mode select, manual holds and the controller's failover."""
 
+import json
 from datetime import timedelta
+from pathlib import Path
 
 import pytest
 from homeassistant.core import Context, HomeAssistant, State
@@ -11,6 +13,8 @@ from pytest_homeassistant_custom_component.common import (
     mock_restore_cache,
     mock_restore_cache_with_extra_data,
 )
+
+from custom_components.heat_source_planner import sensor
 
 from .conftest import NOW, set_outdoor, set_prices, setup, with_options
 
@@ -231,3 +235,61 @@ async def test_a_measured_cop_of_another_sensor_is_not_kept(hass, sensors_entry,
 async def test_a_restart_without_kept_data_still_waits_the_minimum_run_time(hass, sensors_entry, freezer):
     await _restart(hass, sensors_entry, freezer, {})
     assert hass.states.get(SOURCE).state == "off"
+
+
+LAST = "sensor.heat_source_planner_last_switch_reason"
+
+
+async def test_the_reason_of_the_last_switch(hass, acting, freezer):
+    assert hass.states.get(LAST).state == "unknown"
+    await _service(hass, "switch", "turn_on", CONTROL)
+    state = hass.states.get(LAST)
+    assert state.state == "heat_pump_cheaper"
+    assert (state.attributes["source"], state.attributes["reason"]) == ("heat_pump", "cheaper")
+    assert dt_util.parse_datetime(state.attributes["at"]) == dt_util.parse_datetime(NOW)
+    set_prices(hass, 2.0, 0.59)  # gas is cheaper now, but the heat pump must run its 30 minutes first
+    await hass.async_block_till_done()
+    assert hass.states.get("sensor.heat_source_planner_recommended_source").attributes["reason"] == "min_run_time"
+    assert hass.states.get(LAST).state == "heat_pump_cheaper"  # about the switch, not about now
+    await _at(hass, freezer, timedelta(minutes=31))
+    assert hass.states.get(SOURCE).state == "off"
+    assert hass.states.get(LAST).state == "gas_boiler_cheaper"
+
+
+async def test_the_reason_of_a_forced_switch(hass, acting):
+    await _service(hass, "select", "select_option", MODE, option="heat_pump")
+    await _service(hass, "switch", "turn_on", CONTROL)
+    assert hass.states.get(LAST).state == "heat_pump_forced"
+
+
+@pytest.mark.parametrize("control", [True, False])
+async def test_a_change_by_hand_is_a_reason_too(hass, acting, control):
+    if control:
+        await _service(hass, "switch", "turn_on", CONTROL)
+    else:
+        await _service(hass, "input_boolean", "turn_on", SOURCE)
+        assert hass.states.get(LAST).state == "heat_pump_manual"
+    await _service(hass, "input_boolean", "turn_off", SOURCE)
+    assert hass.states.get(LAST).state == "gas_boiler_manual"
+
+
+@pytest.mark.parametrize(
+    ("kept", "expected"),
+    [
+        ({"source": "gas_boiler", "reason": "battery_low", "at": "2026-11-28T09:00:00+00:00"}, "gas_boiler_battery_low"),
+        ({"source": "gas_boiler", "reason": "gone", "at": "2026-11-28T09:00:00+00:00"}, "unknown"),
+        ({}, "unknown"),
+    ],
+)
+async def test_the_reason_survives_a_restart(hass, sensors_entry, kept, expected):
+    mock_restore_cache_with_extra_data(hass, [(State(LAST, "unknown"), kept)])
+    await setup(hass, sensors_entry)
+    assert hass.states.get(LAST).state == expected
+
+
+@pytest.mark.parametrize("language", ["en", "ro"])
+def test_every_switch_reason_has_a_text(language):
+    path = Path(sensor.__file__).parent / "translations" / f"{language}.json"
+    texts = json.loads(path.read_text())["entity"]["sensor"]["last_switch_reason"]["state"]
+    assert set(texts) == set(sensor.LAST_SWITCH_STATES)
+    assert len(set(texts.values())) == len(texts)

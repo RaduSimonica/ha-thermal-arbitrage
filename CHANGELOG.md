@@ -2,6 +2,11 @@
 
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.5.0-snapshot.5] - 2026-12-29
+
+### Added
+- **`sensor.heat_source_planner_last_switch_reason`: why the heat source last changed**, in words: *Heat pump: enough sun*, *Gas: cheaper*, *Gas: battery low*, *Gas: grid lost*, *Heat pump: changed by hand*. It changes only at a switch, so its history is a log of them; `reason` of *Recommended source* is about now and moves on. With attributes `source`, `reason` and `at`. A change by hand (or by another automation) counts also while *Control* is off. It survives a restart, and is unknown until the first switch.
+
 ## [0.5.0-snapshot.4] - 2026-12-26
 
 ### Fixed

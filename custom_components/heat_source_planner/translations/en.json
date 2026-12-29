@@ -293,6 +293,26 @@
           "backup_heater": "Backup heater: gas",
           "defrost": "Defrosting: waiting"
         }
+      },
+      "last_switch_reason": {
+        "name": "Last switch reason",
+        "state": {
+          "heat_pump_cheaper": "Heat pump: cheaper",
+          "heat_pump_sun": "Heat pump: enough sun",
+          "heat_pump_preferred": "Heat pump: within the preferred %",
+          "heat_pump_min_run_time": "Heat pump: minimum run time",
+          "heat_pump_forced": "Heat pump: forced mode",
+          "heat_pump_manual": "Heat pump: changed by hand",
+          "gas_boiler_cheaper": "Gas: cheaper",
+          "gas_boiler_battery_low": "Gas: battery low",
+          "gas_boiler_margin": "Gas: heat pump not cheaper by enough",
+          "gas_boiler_min_run_time": "Gas: minimum run time",
+          "gas_boiler_grid_lost": "Gas: grid lost",
+          "gas_boiler_heat_pump_error": "Gas: heat pump error",
+          "gas_boiler_backup_heater": "Gas: backup heater ran",
+          "gas_boiler_forced": "Gas: forced mode",
+          "gas_boiler_manual": "Gas: changed by hand"
+        }
       }
     },
     "binary_sensor": {

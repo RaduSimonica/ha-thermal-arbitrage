@@ -16,14 +16,44 @@ from homeassistant.components.sensor import (
 from homeassistant.const import PERCENTAGE
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
+from homeassistant.helpers.restore_state import RestoredExtraData, RestoreEntity
 from homeassistant.util import dt as dt_util
 
 from . import HeatSourceConfigEntry
-from .const import HEAT_PUMP, SOURCES
-from .control import STATES
+from .const import GAS_BOILER, HEAT_PUMP, SOURCES
+from .control import (
+    REASON_MANUAL,
+    STATE_BACKUP_HEATER,
+    STATE_FORCED,
+    STATE_GRID_LOST,
+    STATE_HP_ERROR,
+    STATES,
+    LastSwitch,
+)
 from .coordinator import HeatSourceCoordinator, PlanData
 from .entity import HeatSourceEntity
-from .planner import Costs, Step
+from .planner import (
+    REASON_BATTERY,
+    REASON_CHEAPER,
+    REASON_MARGIN,
+    REASON_MIN_RUN,
+    REASON_PREFERRED,
+    REASON_SUN,
+    Costs,
+    Step,
+)
+
+# Every reason a switch to each source can have. The state names both, so that two switches in a row
+# for the same reason (gas is cheaper, then the heat pump is) are two changes in the history.
+# Margin and minimum run time keep a source: they show when, say, a forced mode ends and the plan takes it back.
+SWITCH_REASONS = {
+    HEAT_PUMP: (REASON_CHEAPER, REASON_SUN, REASON_PREFERRED, REASON_MIN_RUN, STATE_FORCED, REASON_MANUAL),
+    GAS_BOILER: (
+        REASON_CHEAPER, REASON_BATTERY, REASON_MARGIN, REASON_MIN_RUN, STATE_GRID_LOST, STATE_HP_ERROR,
+        STATE_BACKUP_HEATER, STATE_FORCED, REASON_MANUAL,
+    ),
+}
+LAST_SWITCH_STATES = tuple(f"{source}_{reason}" for source, reasons in SWITCH_REASONS.items() for reason in reasons)
 
 
 def _round(value: float | None, digits: int = 4) -> float | None:
@@ -68,6 +98,7 @@ async def async_setup_entry(
         PlanSensor(coordinator),
         CheaperBySensor(coordinator),
         ControlStateSensor(coordinator),
+        LastSwitchReasonSensor(coordinator),
     ]
     entities += [CostSensor(coordinator, d) for d in COST_SENSORS]
     async_add_entities(entities)
@@ -187,6 +218,60 @@ class ControlStateSensor(HeatSourceEntity, SensorEntity):
             "backup_heater_since": _local(c.backup_heater.lost_since) if c.backup_heater.lost_since else None,
             "last_action": f"{last['action']}: {last['source']}" if last else None,
             "last_action_at": dt_util.as_local(dt_util.parse_datetime(last["at"])).isoformat() if last else None,
+        }
+
+
+class LastSwitchReasonSensor(HeatSourceEntity, SensorEntity, RestoreEntity):
+    """To which source the last switch went, and why. Changes only at a switch, so its history is a log of them."""
+
+    _attr_device_class = SensorDeviceClass.ENUM
+    _attr_options = list(LAST_SWITCH_STATES)
+
+    def __init__(self, coordinator: HeatSourceCoordinator) -> None:
+        super().__init__(coordinator, "last_switch_reason")
+
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        self.async_on_remove(self.coordinator.add_control_listener(self._control_changed))
+        extra = await self.async_get_last_extra_data()
+        kept = extra.as_dict() if extra else {}
+        at = dt_util.parse_datetime(kept.get("at") or "")
+        # A switch since the start is newer than what was kept.
+        if self.coordinator.last_switch is None and at and kept.get("reason") in SWITCH_REASONS.get(
+            kept.get("source"), ()
+        ):
+            self.coordinator.last_switch = LastSwitch(kept["source"], kept["reason"], at)
+
+    @property
+    def extra_restore_state_data(self) -> RestoredExtraData:
+        last = self.coordinator.last_switch
+        return RestoredExtraData(
+            {"source": last.source, "reason": last.reason, "at": last.at.isoformat()} if last else {}
+        )
+
+    @callback
+    def _control_changed(self) -> None:
+        self.async_write_ha_state()
+
+    @property
+    def native_value(self) -> str | None:
+        last = self.coordinator.last_switch
+        return f"{last.source}_{last.reason}" if last else None
+
+    @property
+    def icon(self) -> str:
+        last = self.coordinator.last_switch
+        if last is None:
+            return "mdi:swap-horizontal"
+        return "mdi:heat-pump" if last.source == HEAT_PUMP else "mdi:fire"
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        last = self.coordinator.last_switch
+        return {
+            "source": last.source if last else None,
+            "reason": last.reason if last else None,
+            "at": _local(last.at) if last else None,
         }
 
 

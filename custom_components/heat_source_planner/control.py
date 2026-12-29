@@ -67,6 +67,18 @@ def any_fault(states: list[str | None]) -> bool | None:
     return any(found)
 
 
+REASON_MANUAL = "manual"  # someone else flipped the switch: by hand, or another automation
+
+
+@dataclass(frozen=True, slots=True)
+class LastSwitch:
+    """The last change of source: to which, why (a plan reason, a state that sets a source, or manual), and when."""
+
+    source: str
+    reason: str
+    at: datetime
+
+
 @dataclass(frozen=True, slots=True)
 class Decision:
     state: str
