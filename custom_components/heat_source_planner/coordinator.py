@@ -65,7 +65,17 @@ from .const import (
     NUMBER_DEFAULTS,
     SOURCE_SENSORS,
 )
-from .control import MODE_AUTO, STATE_FOLLOWING, STATE_OFF, Decision, Watch, any_fault, decide
+from .control import (
+    MODE_AUTO,
+    REASON_MANUAL,
+    STATE_FOLLOWING,
+    STATE_OFF,
+    Decision,
+    LastSwitch,
+    Watch,
+    any_fault,
+    decide,
+)
 from .cop import CopHistory, CopModel, CopSpan, usable
 from .forecast import POWER_UNITS, parse_hourly, temperature_at
 from .planner import REASON_NO_DATA, Interval, Settings, Step, battery_low, next_change, plan, sunny
@@ -136,6 +146,7 @@ class HeatSourceCoordinator(DataUpdateCoordinator[PlanData]):
         self.cop_history = CopHistory()
         self.decision = Decision(STATE_OFF)
         self.actions: deque[dict[str, Any]] = deque(maxlen=20)
+        self.last_switch: LastSwitch | None = None  # the last real change of source, and why
         self._own_contexts: deque[str] = deque(maxlen=20)
         self._requested: tuple[str, datetime] | None = None  # switch state we asked for, and when
         self._act_lock = asyncio.Lock()
@@ -244,11 +255,15 @@ class HeatSourceCoordinator(DataUpdateCoordinator[PlanData]):
         old, new = event.data["old_state"], event.data["new_state"]
         if old is None or new is None or old.state not in ("on", "off") or new.state not in ("on", "off"):
             return
-        if old.state == new.state or new.context.id in self._own_contexts or not self.control_enabled:
+        if old.state == new.state or new.context.id in self._own_contexts:
             return
         now = dt_util.utcnow()
         if self._requested is not None and self._requested[0] == new.state and now - self._requested[1] < OWN_WINDOW:
             return  # our own change, confirmed late by the device (the context was lost on the way)
+        self.last_switch = LastSwitch(self._source_of(new.state), REASON_MANUAL, now)
+        self._control_changed()
+        if not self.control_enabled:
+            return
         hours = float(settings.get(self.options, CONF_HOLD_HOURS) or 0)
         if hours <= 0:
             return
@@ -349,6 +364,7 @@ class HeatSourceCoordinator(DataUpdateCoordinator[PlanData]):
                 else:
                     reason = step.reason if decision.state == STATE_FOLLOWING and step else decision.state
                     self._log("switched", decision.target, now, reason)
+                    self.last_switch = LastSwitch(decision.target, reason, now)
             if decision != self.decision or decision.target is not None or changed:
                 self.decision = decision
                 self._control_changed()

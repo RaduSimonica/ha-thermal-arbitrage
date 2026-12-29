@@ -293,6 +293,26 @@
           "backup_heater": "Rezistență de rezervă: gaz",
           "defrost": "Dezghețare: așteaptă"
         }
+      },
+      "last_switch_reason": {
+        "name": "Motivul ultimei comutări",
+        "state": {
+          "heat_pump_cheaper": "Pompă: mai ieftin",
+          "heat_pump_sun": "Pompă: destul soare",
+          "heat_pump_preferred": "Pompă: în limita % preferat",
+          "heat_pump_min_run_time": "Pompă: timp minim de funcționare",
+          "heat_pump_forced": "Pompă: mod forțat",
+          "heat_pump_manual": "Pompă: schimbat manual",
+          "gas_boiler_cheaper": "Gaz: mai ieftin",
+          "gas_boiler_battery_low": "Gaz: baterie descărcată",
+          "gas_boiler_margin": "Gaz: pompa nu e destul de ieftină",
+          "gas_boiler_min_run_time": "Gaz: timp minim de funcționare",
+          "gas_boiler_grid_lost": "Gaz: fără rețea",
+          "gas_boiler_heat_pump_error": "Gaz: eroare pompă",
+          "gas_boiler_backup_heater": "Gaz: a pornit rezistența de rezervă",
+          "gas_boiler_forced": "Gaz: mod forțat",
+          "gas_boiler_manual": "Gaz: schimbat manual"
+        }
       }
     },
     "binary_sensor": {

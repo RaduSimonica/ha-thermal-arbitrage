@@ -87,6 +87,7 @@ The integration sets the heat source switch only while **`switch.heat_source_pla
 | Entity | What it shows |
 |---|---|
 | `sensor.heat_source_planner_recommended_source` | `heat_pump` or `gas_boiler`, with `reason` (`battery_low`, `cheaper`, `sun`, `preferred`, `margin`, `min_run_time`, `no_data`), `sun` (the sun shines enough now), `battery_low`, what runs now and since when, and `missing` (`electricity_price`, `cop`) when there is no recommendation |
+| `sensor.heat_source_planner_last_switch_reason` | to which source the last switch went and why, in words (*Gas: cheaper*, *Heat pump: enough sun*, *Gas: grid lost*, *Heat pump: changed by hand*), with `source`, `reason` and `at`. It changes only at a switch: its history is a log of them. Unknown until the first one |
 | `sensor.heat_source_planner_cheaper_by` | how much cheaper the cheaper source is now, in % of the dearer one (100 % = free), at the buy price, with attribute `source`: *gas 31 % cheaper* |
 | `number.heat_source_planner_prefer_heat_pump_up_to` | the heat pump counts as cheaper while it costs at most this % more than gas (0-100, survives restarts) |
 | `number.heat_source_planner_solar_start`, `..._solar_stop` | the heat pump runs on sun from this solar power (2 kW) until it falls below the stop (1.5 kW). Only with a solar sensor set |
